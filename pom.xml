@@ -39,6 +39,16 @@
                     <argLine>--enable-native-access=ALL-UNNAMED</argLine>
                 </configuration>
             </plugin>
+            <!-- Runs the loader: mvn compile exec:java (options go in -Dexec.args) -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.6.4</version>
+                <configuration>
+                    <mainClass>transitWeatherProject.loader.LoaderMain</mainClass>
+                    <blockSystemExit>true</blockSystemExit>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 

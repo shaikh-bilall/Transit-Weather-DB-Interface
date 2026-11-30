@@ -14,12 +14,13 @@ import java.util.List;
  * <p>The column list is checked against the table's columns before the statement
  * is built, and values are only ever bound as parameters, never written into SQL.
  *
- * <p>Rows whose primary key already exists are skipped
- * ({@code ON CONFLICT DO NOTHING}), so re-running over the same files, or adding a
- * new year to an existing database, is safe. Any other constraint failure
- * (NOT NULL, CHECK, FOREIGN KEY) still raises an error. When a batch fails, it's
- * rolled back to a savepoint and retried row by row, so only the offending rows
- * are rejected and reported.
+ * <p>Duplicates are matched on the table's declared primary key and nothing else
+ * ({@code ON CONFLICT (<primary key>) DO NOTHING}): a row whose key already exists
+ * is skipped and the existing row is kept as it is. So re-running over the same
+ * files, or adding a new year to an existing database, is safe. Any other
+ * constraint failure (NOT NULL, CHECK, UNIQUE, FOREIGN KEY) still raises an error.
+ * When a batch fails, it's rolled back to a savepoint and retried row by row, so
+ * only the offending rows are rejected and reported.
  */
 public final class InsertBatcher implements AutoCloseable {
 
@@ -42,10 +43,21 @@ public final class InsertBatcher implements AutoCloseable {
             }
             quoted.add(TableSchema.quote(column));
         }
-        String sql = "INSERT INTO " + TableSchema.quote(table.name) + " (" + String.join(", ", quoted)
-                + ") VALUES (" + String.join(", ", Collections.nCopies(columnCount, "?"))
-                + ") ON CONFLICT DO NOTHING";
-        this.statement = connection.prepareStatement(sql);
+        this.statement = connection.prepareStatement(sql(table, columns, quoted));
+    }
+
+    /** {@code INSERT ... ON CONFLICT (<primary key>) DO NOTHING}. */
+    static String sql(TableSchema table, List<String> columns, List<String> quoted) {
+        if (table.primaryKey.isEmpty()) {
+            throw new LoadException("Table " + table.name + " has no primary key to match duplicates on.");
+        }
+        List<String> key = new ArrayList<>();
+        for (String column : table.primaryKey) {
+            key.add(TableSchema.quote(column));
+        }
+        return "INSERT INTO " + TableSchema.quote(table.name) + " (" + String.join(", ", quoted)
+                + ") VALUES (" + String.join(", ", Collections.nCopies(columns.size(), "?"))
+                + ") ON CONFLICT (" + String.join(", ", key) + ") DO NOTHING";
     }
 
     /** Queues one row. {@code origin} ({@code file:line}) identifies it in the report if rejected. */

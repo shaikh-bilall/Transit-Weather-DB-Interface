@@ -37,3 +37,10 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+### data files for the DB ###
+data/
+
+### the database file the loader creates ###
+TransitWeather.db
+TransitWeather.db-journal

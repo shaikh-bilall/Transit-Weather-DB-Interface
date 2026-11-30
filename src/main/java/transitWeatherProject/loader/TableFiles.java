@@ -26,7 +26,7 @@ public final class TableFiles {
         this.dbDir = dataDir.resolve(DB_DIR);
         if (!Files.isDirectory(dbDir)) {
             throw new LoadException("No '" + DB_DIR + "' directory under " + dataDir.toAbsolutePath()
-                    + ". Pass the pipeline's data directory, and run the pipeline so it writes data/db/.");
+                    + ". Copy the pipeline's data/db/ folder into this project's data/ folder.");
         }
     }
 

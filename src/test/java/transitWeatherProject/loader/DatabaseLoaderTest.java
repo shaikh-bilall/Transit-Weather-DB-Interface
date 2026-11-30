@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -171,7 +172,7 @@ class DatabaseLoaderTest {
                 "RouteNumber,RouteDestination,StopNumber,Date,Time,ScheduledTime,Deviation",
                 "BLUE,Downtown,00100,2023-09-01,07:00:00,07:31:20,58",
                 "BLUE,Downtown,99999,2023-09-01,07:00:00,07:40:00,10",    // stop doesn't exist
-                "BLUE,Downtown,00100,2023-09-01,07:00:00,07:45:00,",      // Deviation is NOT NULL
+                "BLUE,Downtown,00100,2023-09-01,07:00:00,07:45:00,",      // Deviation is a key column
                 "BLUE,Downtown,10001,2023-09-01,08:00:00,08:02:00,0",
                 "BLUE,Downtown,10001,2023-09-02,08:00:00,08:02:00,0");    // hour not in TimeAndWeather
         file("PassUp-2023-09.csv",
@@ -185,7 +186,7 @@ class DatabaseLoaderTest {
         assertEquals(2, performance.inserted);
         assertEquals(3, performance.rejectedTotal());
         assertEquals(2L, performance.rejectedByReason().get("FOREIGN KEY constraint failed"));
-        assertEquals(1L, performance.rejectedByReason().get("NOT NULL constraint failed: Performance.Deviation"));
+        assertEquals(1L, performance.rejectedByReason().get("NULL primary key: Performance.Deviation"));
         assertEquals("Performance-2023-09.csv:3",
                 performance.samples("FOREIGN KEY constraint failed").get(0));
 
@@ -196,6 +197,145 @@ class DatabaseLoaderTest {
                 passUp.rejectedByReason().toString());
 
         assertEquals(0, count("SELECT COUNT(*) FROM pragma_foreign_key_check"));
+    }
+
+    @Test
+    void aRowWithAnExistingPrimaryKeyIsSkippedAndTheOldRowKept() throws Exception {
+        load(50_000);
+        file("TimeAndWeather-2023-09.csv",
+                "Date,Time,Temperature,SnowOnGround,WindChill,Precipitation",
+                "2023-09-01,07:00:00,-3.0,2.0,,0.0",     // different values
+                "2023-09-01,08:00:00,11.0,0.0,-2.0,1.5"); // same values
+        file("BusStop.csv",
+                "StopNumber,StopName,Latitude,Longitude,NeighborhoodName",
+                "00100,Main at Broadway (renamed),49.9,-97.1,Central",
+                "10001,Osborne at Mulvey,49.87,-97.14,Central");
+
+        Map<String, TableStats> stats = load(50_000).stats();
+
+        TableStats weather = stats.get("TimeAndWeather");
+        assertEquals(0, weather.inserted);
+        assertEquals(2, weather.skippedExisting);
+        assertEquals("10.5", text("SELECT Temperature FROM TimeAndWeather WHERE Time = '07:00:00'"));
+        assertNull(text("SELECT SnowOnGround FROM TimeAndWeather WHERE Time = '07:00:00'"));
+        assertEquals(2, count("SELECT COUNT(*) FROM TimeAndWeather"));
+
+        TableStats stops = stats.get("BusStop");
+        assertEquals(2, stops.skippedExisting);
+        assertEquals("Main, at Broadway", text("SELECT StopName FROM BusStop WHERE StopNumber = '00100'"));
+    }
+
+    @Test
+    void aRepeatedKeyWithinTheFilesKeepsTheFirstRow() throws Exception {
+        file("BusStop.csv",
+                "StopNumber,StopName,Latitude,Longitude,NeighborhoodName",
+                "00100,First,49.9,-97.1,Central",
+                "10001,Osborne at Mulvey,49.87,-97.14,Central",
+                "00100,Last,49.9,-97.1,Central");
+        TableStats stops = load(2).stats().get("BusStop");
+        assertEquals(2, stops.inserted);
+        assertEquals(1, stops.skippedExisting);
+        assertEquals("First", text("SELECT StopName FROM BusStop WHERE StopNumber = '00100'"));
+    }
+
+    @Test
+    void duplicatesAreMatchedOnThePrimaryKeyOnly() throws Exception {
+        // A new Name (the key) with an existing NeighborhoodID breaks UNIQUE: rejected, not skipped.
+        file("Neighborhood.csv",
+                "Name,NeighborhoodID,Polygon",
+                "Central,1,\"POLYGON ((0 0, 1 0, 1 1, 0 0))\"",
+                "Downtown,1,\"POLYGON ((0 0, 2 0, 2 2, 0 0))\"");
+        TableStats neighborhoods = load(50_000).stats().get("Neighborhood");
+        assertEquals(1, neighborhoods.inserted);
+        assertEquals(0, neighborhoods.skippedExisting);
+        assertEquals(1L, neighborhoods.rejectedByReason().get("UNIQUE constraint failed: Neighborhood.NeighborhoodID"));
+        assertEquals(0, count("SELECT COUNT(*) FROM Neighborhood WHERE Name = 'Downtown'"));
+    }
+
+    @Test
+    void anExistingKeyIsSkippedEvenWhenItsOtherValuesBreakAForeignKey() throws Exception {
+        load(50_000);
+        file("PassUp-2023-09.csv",
+                "PassUpID,PassUpType,Date,PassUpTime,Time,Longitude,Latitude,RouteNumber,RouteDestination,NeighborhoodName",
+                "1,Full Bus Pass-Up,2023-09-01,08:15:00,08:00:00,-97.1,49.9,BLUE,Nowhere,Central");
+        TableStats passUp = load(50_000).stats().get("PassUp");
+        assertEquals(1, passUp.skippedExisting);
+        assertEquals(0, passUp.rejectedTotal());
+        assertEquals("Downtown", text("SELECT RouteDestination FROM PassUp WHERE PassUpID = 1"));
+    }
+
+    @Test
+    void rowsWithANullPrimaryKeyAreRejected() throws Exception {
+        file("BusStop.csv",
+                "StopNumber,StopName,Latitude,Longitude,NeighborhoodName",
+                "00100,\"Main, at Broadway\",49.9,-97.1,Central",
+                "10001,Osborne at Mulvey,49.87,-97.14,Central",
+                ",No number,49.0,-97.0,Central");
+        file("PassUp-2023-09.csv",
+                "PassUpID,PassUpType,Date,PassUpTime,Time,Longitude,Latitude,RouteNumber,RouteDestination,NeighborhoodName",
+                ",Full Bus Pass-Up,2023-09-01,08:15:00,08:00:00,-97.1,49.9,BLUE,Downtown,Central");
+        Map<String, TableStats> stats = load(50_000).stats();
+        assertEquals(1L, stats.get("BusStop").rejectedByReason().get("NULL primary key: BusStop.StopNumber"));
+        assertEquals(1L, stats.get("PassUp").rejectedByReason().get("NULL primary key: PassUp.PassUpID"));
+        assertEquals(2, count("SELECT COUNT(*) FROM BusStop"));
+        assertEquals(0, count("SELECT COUNT(*) FROM PassUp"));   // no rowid was invented for it
+    }
+
+    @Test
+    void theKeyCheckRemovesViolationsAlreadyInTheDatabaseAndTheirChildren() throws Exception {
+        load(50_000);
+        // Rows that only get in with foreign keys off (e.g. an older or manual load).
+        try (Statement st = connection.createStatement()) {
+            st.execute("PRAGMA foreign_keys = OFF");
+            st.execute("INSERT INTO Neighborhood (Name, NeighborhoodID, Polygon) VALUES (NULL, 9, 'x')");
+            st.execute("INSERT INTO BusStop VALUES ('20000', 'Orphan stop', 49.0, -97.0, 'Nowhere')");
+            st.execute("INSERT INTO StoppedAt VALUES ('BLUE', 'Downtown', '20000')");
+            st.execute("INSERT INTO Performance VALUES ('BLUE', 'Downtown', '20000', '2023-09-01',"
+                    + " '07:00:00', '07:10:00', 5)");
+            st.execute("INSERT INTO PassUp (PassUpID, PassUpType, Date, PassUpTime, Time, Longitude, Latitude)"
+                    + " VALUES (50, 'Full Bus Pass-Up', '2024-01-01', '08:15:00', '08:00:00', -97.1, 49.9)");
+            st.execute("PRAGMA foreign_keys = ON");
+        }
+
+        Map<String, TableStats> stats = load(50_000).stats();
+
+        assertEquals(1L, stats.get("Neighborhood").removedByReason().get("NULL primary key: Neighborhood.Name"));
+        assertEquals(1L, stats.get("BusStop").removedByReason()
+                .get("FOREIGN KEY BusStop[NeighborhoodName] -> Neighborhood"));
+        assertEquals(List.of("20000"), stats.get("BusStop")
+                .removedSamples("FOREIGN KEY BusStop[NeighborhoodName] -> Neighborhood"));
+        assertEquals(1L, stats.get("StoppedAt").removedByReason().get("FOREIGN KEY StoppedAt[StopNumber] -> BusStop"));
+        assertEquals(1, stats.get("Performance").removedTotal());
+        assertEquals(1L, stats.get("PassUp").removedByReason()
+                .get("FOREIGN KEY PassUp[Date, Time] -> TimeAndWeather"));
+
+        assertEquals(0, count("SELECT COUNT(*) FROM pragma_foreign_key_check"));
+        assertEquals(0, count("SELECT COUNT(*) FROM Neighborhood WHERE Name IS NULL"));
+        assertEquals(3, count("SELECT COUNT(*) FROM Performance"));
+        assertEquals(2, count("SELECT COUNT(*) FROM PassUp"));
+        assertEquals(1, count("PRAGMA foreign_keys"));   // switched back on
+    }
+
+    @Test
+    void theInsertTargetsThePrimaryKey() throws Exception {
+        Map<String, TableSchema> tables = new java.util.HashMap<>();
+        for (TableSchema t : TableSchema.readAll(connection)) {
+            tables.put(t.name, t);
+        }
+        TableSchema route = tables.get("BusRoute");
+        assertEquals("INSERT INTO \"BusRoute\" (\"RouteNumber\", \"RouteDestination\") VALUES (?, ?)"
+                        + " ON CONFLICT (\"RouteNumber\", \"RouteDestination\") DO NOTHING",
+                InsertBatcher.sql(route, route.columns, List.of("\"RouteNumber\"", "\"RouteDestination\"")));
+        TableSchema hood = tables.get("Neighborhood");
+        assertEquals("INSERT INTO \"Neighborhood\" (\"Name\", \"NeighborhoodID\") VALUES (?, ?)"
+                        + " ON CONFLICT (\"Name\") DO NOTHING",
+                InsertBatcher.sql(hood, List.of("Name", "NeighborhoodID"),
+                        List.of("\"Name\"", "\"NeighborhoodID\"")));
+        assertEquals(List.of("Name"), hood.nullableKey);
+        assertEquals(List.of(), tables.get("PassUp").nullableKey);   // INTEGER PRIMARY KEY = rowid
+        assertEquals(List.of("RouteNumber", "RouteDestination", "StopNumber", "Date", "Time",
+                "ScheduledTime", "Deviation"), tables.get("Performance").primaryKey);
+        assertEquals("BusRoute", tables.get("Performance").foreignKeys.get(0).parent());
     }
 
     @Test

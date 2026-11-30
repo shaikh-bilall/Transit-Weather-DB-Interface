@@ -1,97 +1,81 @@
-# Database loader
+# Transit & Weather Database
 
-Creates the SQLite database from `src/main/resources/schema.sql` and fills it from the
-files that [Transit-Weather-Data-Pipeline](../Transit-Weather-Data-Pipeline) writes to
-`data/db/`. It inserts the rows with parameterized JDBC batches, so no SQL text is
-ever built from data values.
+This project creates the Winnipeg transit and weather database and fills it with the data prepared by [Transit-Weather-Data-Pipeline](../Transit-Weather-Data-Pipeline). It covers transit on-time performance, bus routes and stops, neighborhoods, pass-ups, and hourly weather. The database is a local SQLite file, and its tables are defined in `src/main/resources/schema.sql`.
 
-## The contract
+## Requirements and setup
 
-`schema.sql` is the interface between the two projects. Its header spells out the
-CSV contract:
-- The pipeline writes `data/db/<Table>.csv`, or monthly shards
-  `data/db/<Table>-YYYY-MM.csv`, but not both for one table.
-- The header row is the table's column names.
-- Files are UTF-8 with no BOM, and an empty field means NULL.
-- Dates are `YYYY-MM-DD` and times are `HH:MM:SS`.
+Use JDK 25 and Maven. The only runtime dependency is the SQLite JDBC driver, which Maven downloads on the first build.
 
-The pipeline's validators enforce the data rules. The loader also re-checks
-everything it can.
-
-The loader has no per-table code:
-1. It reads the tables, columns and foreign keys from the database and loads
-   parents before children.
-2. For each table, it finds its files in `data/db/`. It rejects a file whose header
-   has an unknown column or lacks a required one (NOT NULL or primary key).
-3. It builds the INSERT from the header.
-
-The database owns `CategoryLookUp`. Its rows are in `schema.sql` (Peak 08:00–18:00,
-Off-Peak otherwise, wrapping past midnight), and a trigger fills
-`TimeAndWeather.Category` for each inserted hour.
-
-## Running
-
-Build with JDK 25 (the project's language level):
+From the project directory, build the project:
 
 ```powershell
-mvn -o compile
+mvn compile
 ```
 
-Load (from this project's directory):
+## Usage
+
+This project assumes the pipeline has already produced its final output. See the pipeline's README for how to generate it.
+
+### 1. Copy the pipeline's output into this project
+
+The pipeline writes the database files (one or more CSV files per table) to its `data/db/` folder. Copy or move that entire `db` folder, with all of its files, into a folder named `data` at the root of this project. Create the `data` folder if it doesn't exist. The result should look like this:
+
+```
+Transit-Weather-DB-Interface/
+├── data/
+│   └── db/
+│       ├── BusRoute.csv
+│       ├── BusStop.csv
+│       ├── Neighborhood.csv
+│       ├── StoppedAt.csv
+│       ├── TimeAndWeather-YYYY-MM.csv
+│       ├── Performance-YYYY-MM.csv
+│       ├── PassUp-YYYY-MM.csv
+│       └── ... (the other monthly files)
+├── src/
+├── pom.xml
+└── README.md
+```
+
+Copy the files exactly as the pipeline wrote them: don't rename, edit or reorganize them. The `data` folder isn't tracked by git.
+
+### 2. Insert the files into the database
+
+From the project directory, run:
 
 ```powershell
-java --enable-native-access=ALL-UNNAMED -cp "target/classes;$env:USERPROFILE\.m2\repository\org\xerial\sqlite-jdbc\3.50.3.0\sqlite-jdbc-3.50.3.0.jar" transitWeatherProject.loader.LoaderMain --data-dir "<path to pipeline>\data" --db TransitWeather.db
+mvn compile exec:java
 ```
 
-| Option          | Meaning                                                                       |
-|-----------------|-------------------------------------------------------------------------------|
-| `--data-dir`    | The pipeline's `data` directory (the one containing `db/`). Required.         |
-| `--db`          | SQLite file to create or update. Default `TransitWeather.db`.                 |
-| `--reset`       | Drop and re-create all tables first, which **deletes all data**. The schema is always created in a file with no tables. |
-| `--batch-size`  | Rows per batch and transaction. Default 50,000.                               |
+This reads every file in `data/db/` and inserts it into the database file `TransitWeather.db` at the project root. The database is created automatically if it doesn't exist.
 
-Without `--reset`, existing rows are kept, rows whose primary key already exists are
-skipped, and only new rows are added. That makes re-running harmless and lets new
-months or academic years be added later.
+Optional settings go inside `"-Dexec.args=..."`, for example:
 
-## Rejected rows
+```powershell
+mvn compile exec:java "-Dexec.args=--reset"
+```
 
-If a batch hits a constraint failure (NOT NULL, CHECK or FOREIGN KEY), it's rolled
-back and retried row by row. Only the offending rows are skipped. The summary groups
-them by SQLite's message and gives sample `file:line` locations. A validated
-pipeline run should report none.
+Separate several settings with spaces, e.g. `"-Dexec.args=--reset --db Test.db"`.
 
-SQLite doesn't enforce declared types or lengths, so type and format checking
-depends on the pipeline validators.
+| Option          | Meaning                                                                          |
+|-----------------|----------------------------------------------------------------------------------|
+| `--reset`       | Delete all data and re-create the tables before inserting.                       |
+| `--db`          | A different database file to create or add to. Default `TransitWeather.db`.      |
+| `--data-dir`    | A different folder containing `db/`. Default `data`.                             |
+| `--batch-size`  | Rows written per batch. Default 50,000.                                          |
+
+### Adding more data later
+
+Without `--reset`, new files are added to the existing database, and rows already in it are kept. To add another academic year, generate it with the pipeline, copy its `data/db/` files into this project's `data/db/` folder, and run the command in step 2 again. Running it again over the same files is harmless.
+
+When the load finishes, a summary shows how many rows were read and added for each table, and how many were skipped or rejected, with sample locations for any rejected rows. A validated pipeline run should have no rejected rows.
+
+A full academic year is large: about 33 million transit rows and a few GB on disk, and loading it takes several minutes.
 
 ## Tests
+
+Run the tests from the project directory with:
 
 ```powershell
 mvn test
 ```
-
-The JUnit 5 tests in `src/test/java` cover:
-- CSV parsing: quoting, BOM, line numbers and malformed files.
-- File discovery and the shard naming rules.
-- The schema itself: tables, load order, CategoryLookUp rows, and the trigger's
-  Peak/Off-Peak boundaries.
-- End-to-end loads into a temporary database: type and NULL storage, re-loading,
-  adding a month, header mismatches, and rows rejected by NOT NULL, CHECK and
-  FOREIGN KEY constraints.
-
-## Tested on
-
-The test used sample `data/db/` files built from the 2023–24 reference data: two
-transit months, 6.4M Performance rows.
-- A fresh load took 112 s, with 0 rejected rows, and `PRAGMA foreign_key_check` was
-  clean.
-- Re-running it inserted nothing and reported every row as already present.
-- A full year is about 33M transit rows. The earlier prototype stored it in about
-  4.4 GB including indexes.
-
-## Notes for the move to the remote server
-
-- `WITHOUT ROWID`, `ON CONFLICT DO NOTHING`, `SAVEPOINT`, the trigger body and the
-  `PRAGMA`s are SQLite syntax.
-- The sqlite-jdbc driver isn't bundled into a runnable jar yet. Aviary needs that
-  (it must run with no installs).
