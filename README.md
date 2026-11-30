@@ -64,6 +64,21 @@ pipeline run should report none.
 SQLite doesn't enforce declared types or lengths, so type and format checking
 depends on the pipeline validators.
 
+## Tests
+
+```powershell
+mvn test
+```
+
+The JUnit 5 tests in `src/test/java` cover:
+- CSV parsing: quoting, BOM, line numbers and malformed files.
+- File discovery and the shard naming rules.
+- The schema itself: tables, load order, CategoryLookUp rows, and the trigger's
+  Peak/Off-Peak boundaries.
+- End-to-end loads into a temporary database: type and NULL storage, re-loading,
+  adding a month, header mismatches, and rows rejected by NOT NULL, CHECK and
+  FOREIGN KEY constraints.
+
 ## Tested on
 
 The test used sample `data/db/` files built from the 2023–24 reference data: two

@@ -1,0 +1,250 @@
+package transitWeatherProject.loader;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Loads small, schema-shaped data/db/ fixtures into a fresh SQLite file. */
+class DatabaseLoaderTest {
+
+    @TempDir
+    Path dataDir;
+    Path db;
+    Connection connection;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        db = Files.createDirectory(dataDir.resolve("db"));
+        connection = DatabaseLoader.open(dataDir.resolve("test.db"));
+        DatabaseLoader.resetSchema(connection);
+        writeValidFixture();
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        connection.close();
+    }
+
+    // ---- fixture ---------------------------------------------------------------
+
+    private void file(String name, String... lines) throws IOException {
+        Files.writeString(db.resolve(name), String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
+    }
+
+    private void writeValidFixture() throws IOException {
+        file("TimeAndWeather-2023-09.csv",
+                "Date,Time,Temperature,SnowOnGround,WindChill,Precipitation",
+                "2023-09-01,07:00:00,10.5,,,0.0",
+                "2023-09-01,08:00:00,11.0,0.0,-2.0,1.5");
+        file("Neighborhood.csv",
+                "Name,NeighborhoodID,Polygon",
+                "Central,1,\"POLYGON ((0 0, 1 0, 1 1, 0 0))\"");
+        file("BusStop.csv",
+                "StopNumber,StopName,Latitude,Longitude,NeighborhoodName",
+                "00100,\"Main, at Broadway\",49.9,-97.1,Central",
+                "10001,Osborne at Mulvey,49.87,-97.14,Central");
+        file("BusRoute.csv",
+                "RouteNumber,RouteDestination",
+                "BLUE,Downtown");
+        file("StoppedAt.csv",
+                "RouteNumber,RouteDestination,StopNumber",
+                "BLUE,Downtown,00100",
+                "BLUE,Downtown,10001");
+        file("Performance-2023-09.csv",
+                "RouteNumber,RouteDestination,StopNumber,Date,Time,ScheduledTime,Deviation",
+                "BLUE,Downtown,00100,2023-09-01,07:00:00,07:31:20,58",
+                "BLUE,Downtown,00100,2023-09-01,07:00:00,07:31:20,-5",   // same slot, distinct observation
+                "BLUE,Downtown,10001,2023-09-01,08:00:00,08:02:00,0");
+        file("PassUp-2023-09.csv",
+                "PassUpID,PassUpType,Date,PassUpTime,Time,Longitude,Latitude,RouteNumber,RouteDestination,NeighborhoodName",
+                "1,Full Bus Pass-Up,2023-09-01,08:15:00,08:00:00,-97.1,49.9,BLUE,Downtown,Central",
+                "2,Wheelchair User Pass-Up,2023-09-01,07:59:59,07:00:00,-97.2,49.8,,,");
+    }
+
+    private DatabaseLoader load(int batchSize) throws Exception {
+        DatabaseLoader loader = new DatabaseLoader(connection, batchSize,
+                new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+        loader.load(new TableFiles(dataDir));
+        return loader;
+    }
+
+    private long count(String sql) throws Exception {
+        try (Statement st = connection.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+            rs.next();
+            return rs.getLong(1);
+        }
+    }
+
+    private String text(String sql) throws Exception {
+        try (Statement st = connection.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+            return rs.next() ? rs.getString(1) : null;
+        }
+    }
+
+    // ---- tests ------------------------------------------------------------------
+
+    @Test
+    void loadsEveryTableWithoutRejectionsOrForeignKeyViolations() throws Exception {
+        Map<String, TableStats> stats = load(50_000).stats();
+
+        assertEquals(2, count("SELECT COUNT(*) FROM TimeAndWeather"));
+        assertEquals(1, count("SELECT COUNT(*) FROM Neighborhood"));
+        assertEquals(2, count("SELECT COUNT(*) FROM BusStop"));
+        assertEquals(1, count("SELECT COUNT(*) FROM BusRoute"));
+        assertEquals(2, count("SELECT COUNT(*) FROM StoppedAt"));
+        assertEquals(3, count("SELECT COUNT(*) FROM Performance"));
+        assertEquals(2, count("SELECT COUNT(*) FROM PassUp"));
+        for (TableStats ts : stats.values()) {
+            assertEquals(0, ts.rejectedTotal(), ts.table + " rejected rows: " + ts.rejectedByReason());
+        }
+        assertEquals(0, count("SELECT COUNT(*) FROM pragma_foreign_key_check"));
+    }
+
+    @Test
+    void storesValuesWithTheSchemasTypesAndNulls() throws Exception {
+        load(50_000);
+        assertEquals("text", text("SELECT typeof(StopNumber) FROM BusStop WHERE StopName LIKE 'Main%'"));
+        assertEquals("00100", text("SELECT StopNumber FROM BusStop WHERE StopName LIKE 'Main%'"));
+        assertEquals("Main, at Broadway", text("SELECT StopName FROM BusStop WHERE StopNumber = '00100'"));
+        assertEquals("integer", text("SELECT typeof(Deviation) FROM Performance LIMIT 1"));
+        assertEquals("real", text("SELECT typeof(Temperature) FROM TimeAndWeather LIMIT 1"));
+        assertEquals("null", text("SELECT typeof(SnowOnGround) FROM TimeAndWeather WHERE Time = '07:00:00'"));
+        assertNull(text("SELECT RouteNumber FROM PassUp WHERE PassUpID = 2"));
+        assertNull(text("SELECT NeighborhoodName FROM PassUp WHERE PassUpID = 2"));
+    }
+
+    @Test
+    void theDatabaseClassifiesHoursIntoCategories() throws Exception {
+        load(50_000);
+        assertEquals("Off-Peak", text("SELECT Category FROM TimeAndWeather WHERE Time = '07:00:00'"));
+        assertEquals("Peak", text("SELECT Category FROM TimeAndWeather WHERE Time = '08:00:00'"));
+    }
+
+    @Test
+    void reloadingTheSameFilesInsertsNothing() throws Exception {
+        load(50_000);
+        Map<String, TableStats> second = load(50_000).stats();
+        for (TableStats ts : second.values()) {
+            assertEquals(0, ts.inserted, ts.table);
+            assertEquals(ts.rowsRead, ts.skippedExisting, ts.table);
+        }
+        assertEquals(3, count("SELECT COUNT(*) FROM Performance"));
+    }
+
+    @Test
+    void addsANewMonthToAnExistingDatabase() throws Exception {
+        load(50_000);
+        file("TimeAndWeather-2023-10.csv",
+                "Date,Time,Temperature,SnowOnGround,WindChill,Precipitation",
+                "2023-10-02,09:00:00,5.0,,,0.0");
+        file("Performance-2023-10.csv",
+                "RouteNumber,RouteDestination,StopNumber,Date,Time,ScheduledTime,Deviation",
+                "BLUE,Downtown,10001,2023-10-02,09:00:00,09:10:00,-30");
+
+        TableStats performance = load(50_000).stats().get("Performance");
+        assertEquals(1, performance.inserted);
+        assertEquals(3, performance.skippedExisting);
+        assertEquals(4, count("SELECT COUNT(*) FROM Performance"));
+        assertEquals("Peak", text("SELECT Category FROM TimeAndWeather WHERE Date = '2023-10-02'"));
+    }
+
+    @Test
+    void rejectsOnlyTheRowsThatBreakAConstraint() throws Exception {
+        file("Performance-2023-09.csv",
+                "RouteNumber,RouteDestination,StopNumber,Date,Time,ScheduledTime,Deviation",
+                "BLUE,Downtown,00100,2023-09-01,07:00:00,07:31:20,58",
+                "BLUE,Downtown,99999,2023-09-01,07:00:00,07:40:00,10",    // stop doesn't exist
+                "BLUE,Downtown,00100,2023-09-01,07:00:00,07:45:00,",      // Deviation is NOT NULL
+                "BLUE,Downtown,10001,2023-09-01,08:00:00,08:02:00,0",
+                "BLUE,Downtown,10001,2023-09-02,08:00:00,08:02:00,0");    // hour not in TimeAndWeather
+        file("PassUp-2023-09.csv",
+                "PassUpID,PassUpType,Date,PassUpTime,Time,Longitude,Latitude,RouteNumber,RouteDestination,NeighborhoodName",
+                "1,Full Bus Pass-Up,2023-09-01,08:15:00,08:00:00,-97.1,49.9,BLUE,,Central");  // route without destination
+
+        // Batch size 2 spreads the bad rows over several batches, including a failing first batch.
+        Map<String, TableStats> stats = load(2).stats();
+
+        TableStats performance = stats.get("Performance");
+        assertEquals(2, performance.inserted);
+        assertEquals(3, performance.rejectedTotal());
+        assertEquals(2L, performance.rejectedByReason().get("FOREIGN KEY constraint failed"));
+        assertEquals(1L, performance.rejectedByReason().get("NOT NULL constraint failed: Performance.Deviation"));
+        assertEquals("Performance-2023-09.csv:3",
+                performance.samples("FOREIGN KEY constraint failed").get(0));
+
+        TableStats passUp = stats.get("PassUp");
+        assertEquals(0, passUp.inserted);
+        assertEquals(1, passUp.rejectedTotal());
+        assertTrue(passUp.rejectedByReason().keySet().iterator().next().startsWith("CHECK constraint failed"),
+                passUp.rejectedByReason().toString());
+
+        assertEquals(0, count("SELECT COUNT(*) FROM pragma_foreign_key_check"));
+    }
+
+    @Test
+    void rejectsAFileWithAnUnknownColumn() throws Exception {
+        file("BusRoute.csv",
+                "RouteNumber,RouteDestination,Colour",
+                "BLUE,Downtown,blue");
+        LoadException e = assertThrows(LoadException.class, () -> load(50_000));
+        assertTrue(e.getMessage().contains("unknown columns [Colour]"), e.getMessage());
+        assertEquals(0, count("SELECT COUNT(*) FROM BusRoute"));
+    }
+
+    @Test
+    void rejectsAFileMissingARequiredColumn() throws Exception {
+        file("BusRoute.csv",
+                "RouteNumber",
+                "BLUE");
+        LoadException e = assertThrows(LoadException.class, () -> load(50_000));
+        assertTrue(e.getMessage().contains("missing required columns [RouteDestination]"), e.getMessage());
+    }
+
+    @Test
+    void acceptsColumnsInAnyOrderAndOmittedNullableColumns() throws Exception {
+        file("TimeAndWeather-2023-09.csv",
+                "Temperature,Time,Date",
+                "10.5,07:00:00,2023-09-01",
+                "11.0,08:00:00,2023-09-01");
+        load(50_000);
+        assertEquals("10.5", text("SELECT Temperature FROM TimeAndWeather WHERE Time = '07:00:00'"));
+        assertNull(text("SELECT Precipitation FROM TimeAndWeather WHERE Time = '07:00:00'"));
+    }
+
+    @Test
+    void skipsTablesThatHaveNoFiles() throws Exception {
+        for (String name : new String[] {"PassUp-2023-09.csv", "Performance-2023-09.csv"}) {
+            Files.delete(db.resolve(name));
+        }
+        Map<String, TableStats> stats = load(50_000).stats();
+        assertEquals(0, stats.get("Performance").filesRead);
+        assertEquals(0, count("SELECT COUNT(*) FROM Performance"));
+        assertEquals(2, count("SELECT COUNT(*) FROM StoppedAt"));
+        assertFalse(stats.get("CategoryLookUp").filesRead > 0);
+    }
+
+    @Test
+    void requiresTheSchemaToExist(@TempDir Path other) throws Exception {
+        try (Connection empty = DatabaseLoader.open(other.resolve("empty.db"))) {
+            DatabaseLoader loader = new DatabaseLoader(empty, 10, new PrintStream(new ByteArrayOutputStream()));
+            assertThrows(LoadException.class, () -> loader.load(new TableFiles(dataDir)));
+        }
+    }
+}

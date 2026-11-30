@@ -115,12 +115,18 @@ public final class InsertBatcher implements AutoCloseable {
         }
     }
 
-    /** SQLite's message without the error-code prefix, e.g. "NOT NULL constraint failed: BusStop.StopName". */
-    private static String reason(SQLException e) {
+    /**
+     * SQLite's own message without the driver's prefix. The driver reports
+     * "[SQLITE_CONSTRAINT_NOTNULL] A NOT NULL constraint failed (NOT NULL constraint failed: T.c)";
+     * this returns "NOT NULL constraint failed: T.c". A CHECK message keeps its expression's
+     * parentheses.
+     */
+    static String reason(SQLException e) {
         String message = String.valueOf(e.getMessage());
-        int open = message.lastIndexOf('(');
-        if (open >= 0 && message.endsWith(")")) {
-            return message.substring(open + 1, message.length() - 1);
+        int code = message.startsWith("[") ? message.indexOf(']') : -1;
+        int open = message.indexOf(" (", Math.max(code, 0));
+        if (code >= 0 && open >= 0 && message.endsWith(")")) {
+            return message.substring(open + 2, message.length() - 1);
         }
         return message;
     }

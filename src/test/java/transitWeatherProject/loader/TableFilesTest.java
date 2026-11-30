@@ -1,0 +1,76 @@
+package transitWeatherProject.loader;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class TableFilesTest {
+
+    @TempDir
+    Path dataDir;
+    Path db;
+
+    @BeforeEach
+    void createDbDir() throws IOException {
+        db = Files.createDirectory(dataDir.resolve("db"));
+    }
+
+    private void touch(String name) throws IOException {
+        Files.writeString(db.resolve(name), "x\n");
+    }
+
+    private static List<String> names(List<Path> paths) {
+        return paths.stream().map(p -> p.getFileName().toString()).toList();
+    }
+
+    @Test
+    void findsASingleTableFile() throws IOException {
+        touch("BusStop.csv");
+        assertEquals(List.of("BusStop.csv"), names(new TableFiles(dataDir).forTable("BusStop")));
+    }
+
+    @Test
+    void findsMonthlyShardsInChronologicalOrder() throws IOException {
+        touch("Performance-2024-01.csv");
+        touch("Performance-2023-12.csv");
+        touch("Performance-2023-09.csv");
+        assertEquals(List.of("Performance-2023-09.csv", "Performance-2023-12.csv", "Performance-2024-01.csv"),
+                names(new TableFiles(dataDir).forTable("Performance")));
+    }
+
+    @Test
+    void ignoresFilesOutsideTheNamingContract() throws IOException {
+        touch("Performance-2023-13.csv");   // no month 13
+        touch("Performance-2023-9.csv");    // month must be two digits
+        touch("Performance.txt");
+        touch("performance.csv");           // table names are case-sensitive
+        touch("PerformanceX.csv");
+        assertEquals(List.of(), new TableFiles(dataDir).forTable("Performance"));
+    }
+
+    @Test
+    void doesNotConfuseTablesThatSharePrefixes() throws IOException {
+        touch("Bus.csv");
+        touch("BusStop.csv");
+        assertEquals(List.of("Bus.csv"), names(new TableFiles(dataDir).forTable("Bus")));
+    }
+
+    @Test
+    void rejectsASingleFileAlongsideShards() throws IOException {
+        touch("PassUp.csv");
+        touch("PassUp-2023-09.csv");
+        assertThrows(LoadException.class, () -> new TableFiles(dataDir).forTable("PassUp"));
+    }
+
+    @Test
+    void requiresADbDirectory(@TempDir Path empty) {
+        assertThrows(LoadException.class, () -> new TableFiles(empty));
+    }
+}
