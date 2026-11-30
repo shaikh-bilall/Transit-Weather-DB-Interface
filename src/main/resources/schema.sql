@@ -106,7 +106,6 @@ CREATE TABLE BusStop (
 CREATE TABLE BusRoute (
     RouteNumber      VARCHAR(10)  NOT NULL,
     RouteDestination VARCHAR(100) NOT NULL,
-    RouteName        VARCHAR(100) NOT NULL,
     PRIMARY KEY (RouteNumber, RouteDestination)
 );
 
