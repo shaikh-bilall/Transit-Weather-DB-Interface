@@ -16,7 +16,6 @@ public final class TableSchema {
     public final List<String> columns;
     public final Set<String> required;
     public final List<String> primaryKey;
-    public final List<String> nullableKey;
     public final Set<String> references;
     public final List<ForeignKey> foreignKeys;
 
@@ -26,7 +25,6 @@ public final class TableSchema {
         this.columns = Collections.unmodifiableList(columns.names());
         this.required = Collections.unmodifiableSet(columns.required());
         this.primaryKey = Collections.unmodifiableList(columns.primaryKey());
-        this.nullableKey = Collections.unmodifiableList(columns.nullableKey());
         this.foreignKeys = Collections.unmodifiableList(foreignKeys);
         this.references = Collections.unmodifiableSet(parentTables(foreignKeys));
     }

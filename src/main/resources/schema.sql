@@ -53,7 +53,7 @@ DROP TABLE IF EXISTS CategoryLookUp;
 -- Each category is one continuous interval [StartTime, EndTime) on the 24-hour
 -- clock. An interval with StartTime > EndTime wraps past midnight.
 CREATE TABLE CategoryLookUp (
-    Category    VARCHAR(20) PRIMARY KEY,
+    Category    VARCHAR(20) NOT NULL PRIMARY KEY,
     StartTime   TIME        NOT NULL,
     EndTime     TIME        NOT NULL,
     CHECK (StartTime <> EndTime)
@@ -93,13 +93,13 @@ BEGIN
 END;
 
 CREATE TABLE Neighborhood (
-    Name            VARCHAR(100) PRIMARY KEY,
+    Name            VARCHAR(100) NOT NULL PRIMARY KEY,
     NeighborhoodID  INTEGER      NOT NULL UNIQUE,
-    Polygon         TEXT         NOT NULL         -- WKT (MULTI)POLYGON, EPSG:4326
+    Polygon         TEXT         NOT NULL         -- WKT (MULTI)POLYGON in GPS longitude/latitude degrees
 );
 
 CREATE TABLE BusStop (
-    StopNumber       VARCHAR(10)  PRIMARY KEY,
+    StopNumber       VARCHAR(10)  NOT NULL PRIMARY KEY,
     StopName         VARCHAR(150) NOT NULL,
     Latitude         FLOAT        NOT NULL,
     Longitude        FLOAT        NOT NULL,

@@ -72,15 +72,14 @@ public final class DatabaseLoader {
         Preconditions.checkNotNull(files, "DatabaseLoader.load: files must not be null");
         List<TableSchema> tables = SchemaReader.readParentsFirst(connection);
         Preconditions.checkState(!tables.isEmpty(), "DatabaseLoader.load: the schema must exist");
-        boolean autoCommit = connection.getAutoCommit();
+        Preconditions.checkState(connection.getAutoCommit(), "DatabaseLoader.load: no transaction may be open");
         BulkLoadSettings.enable(connection);
         try {
             loadTables(tables, files);
-            removeKeyViolations(tables);
+            removeForeignKeyViolations(tables);
             buildIndexes();
         } finally {
             BulkLoadSettings.disable(connection);
-            connection.setAutoCommit(autoCommit);
         }
     }
 
@@ -109,8 +108,8 @@ public final class DatabaseLoader {
         }
     }
 
-    private void removeKeyViolations(List<TableSchema> tables) throws SQLException {
-        progress.stage("Checking primary and foreign keys...");
+    private void removeForeignKeyViolations(List<TableSchema> tables) throws SQLException {
+        progress.stage("Checking foreign keys...");
         new IntegrityChecker(connection).removeViolations(tables, stats);
     }
 

@@ -70,8 +70,6 @@ final class CsvFileLoader {
         return rowsRead;
     }
 
-    // fixme: SQLite lets a non-INTEGER key column hold NULL and turns a NULL INTEGER PRIMARY KEY
-    //  into a new rowid, so rows with an empty key field are rejected here before SQLite sees them.
     private void queueRow(InsertBatcher insert, RowConverter converter, String[] row, String origin)
             throws SQLException {
         Optional<String> emptyKeyColumn = converter.firstEmptyKeyColumn(row);

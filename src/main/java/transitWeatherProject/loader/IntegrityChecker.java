@@ -1,7 +1,6 @@
 package transitWeatherProject.loader;
 
 import static transitWeatherProject.utils.SqlIdentifiers.literal;
-import static transitWeatherProject.utils.SqlIdentifiers.quote;
 
 import com.google.common.base.Preconditions;
 import java.sql.Connection;
@@ -15,12 +14,12 @@ import transitWeatherProject.utils.SqlStatements;
 import transitWeatherProject.utils.Transactions;
 
 /**
- * Deletes every row that breaks a primary or foreign key, wherever it came from
- * (this load or an earlier one), and records it in the table's stats.
+ * Deletes every row that breaks a foreign key, wherever it came from (this load or an
+ * earlier one), and records it in the table's stats.
  *
- * <p>Tables are processed parents first, so a child is checked against parents that
- * are already clean, and a deleted parent's children are deleted in turn. Primary-key
- * duplicates can't exist, since the PRIMARY KEY constraint rejects them.
+ * <p>Tables are processed parents first in one transaction whose foreign-key checks
+ * wait until it commits, so a deleted parent's children are deleted in turn before
+ * then. The commit fails if any row it orphaned is left behind.
  */
 final class IntegrityChecker {
 
@@ -33,20 +32,16 @@ final class IntegrityChecker {
         this.remover = new ViolationRemover(connection);
     }
 
-    // fixme: foreign keys are switched off so that a referenced parent row can be deleted.
     void removeViolations(List<TableSchema> tables, Map<String, TableStats> stats) throws SQLException {
         Preconditions.checkNotNull(tables, "IntegrityChecker.removeViolations: tables must not be null");
         Preconditions.checkNotNull(stats, "IntegrityChecker.removeViolations: stats must not be null");
         Map<String, TableSchema> byName = indexByName(tables);
-        SqlStatements.executeOutsideTransaction(connection, "PRAGMA foreign_keys = OFF");
-        try {
+        Transactions.inTransaction(connection, () -> {
+            SqlStatements.execute(connection, "PRAGMA defer_foreign_keys = ON");
             for (TableSchema table : tables) {
-                TableStats tableStats = stats.computeIfAbsent(table.name, TableStats::new);
-                Transactions.inTransaction(connection, () -> cleanTable(table, tableStats, byName));
+                cleanTable(table, stats.computeIfAbsent(table.name, TableStats::new), byName);
             }
-        } finally {
-            SqlStatements.executeOutsideTransaction(connection, "PRAGMA foreign_keys = ON");
-        }
+        });
     }
 
     private static Map<String, TableSchema> indexByName(List<TableSchema> tables) {
@@ -59,17 +54,9 @@ final class IntegrityChecker {
 
     private void cleanTable(TableSchema table, TableStats stats, Map<String, TableSchema> byName)
             throws SQLException {
-        removeNullKeys(table, stats);
         if (hasForeignKeyViolations(table)) {
             removeOrphans(table, stats, byName);
             requireNoForeignKeyViolations(table);
-        }
-    }
-
-    private void removeNullKeys(TableSchema table, TableStats stats) throws SQLException {
-        for (String column : table.nullableKey) {
-            remover.deleteWhere(table, stats, ViolationReasons.nullPrimaryKey(table, column),
-                    quote(column) + " IS NULL");
         }
     }
 

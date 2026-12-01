@@ -2,12 +2,14 @@ package transitWeatherProject.database;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
@@ -84,6 +86,18 @@ class SchemaTest {
             assertTrue(rs.next());
             assertEquals("Peak 08:00:00 18:00:00", rs.getString(1) + " " + rs.getString(2) + " " + rs.getString(3));
             assertFalse(rs.next());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CategoryLookUp,'INSERT INTO CategoryLookUp VALUES (NULL, ''01:00:00'', ''02:00:00'')'",
+            "Neighborhood,'INSERT INTO Neighborhood VALUES (NULL, 9, ''x'')'",
+            "BusStop,'INSERT INTO BusStop VALUES (NULL, ''s'', 49.0, -97.0, NULL)'"})
+    void rejectsANullSingleColumnPrimaryKey(String table, String insert) throws Exception {
+        try (Statement st = connection.createStatement()) {
+            st.execute("PRAGMA foreign_keys = OFF");
+            SQLException e = assertThrows(SQLException.class, () -> st.execute(insert));
+            assertTrue(e.getMessage().contains("NOT NULL constraint failed: " + table), e.getMessage());
         }
     }
 

@@ -1,5 +1,6 @@
 package transitWeatherProject.utils;
 
+import com.google.common.base.Preconditions;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -23,11 +24,16 @@ public final class SqlStatements {
         }
     }
 
-    // fixme: SQLite can't change some pragmas inside a transaction, so auto-commit is
-    //  forced on first, which commits whatever transaction is open.
+    public static void executeScript(Connection connection, String script) throws SQLException {
+        try (Statement st = connection.createStatement()) {
+            st.executeUpdate(script);
+        }
+    }
+
     public static void executeOutsideTransaction(Connection connection, String... statements)
             throws SQLException {
-        connection.setAutoCommit(true);
+        Preconditions.checkState(connection.getAutoCommit(),
+                "SqlStatements.executeOutsideTransaction: no transaction may be open");
         execute(connection, statements);
     }
 

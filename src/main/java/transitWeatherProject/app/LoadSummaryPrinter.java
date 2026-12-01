@@ -23,7 +23,7 @@ final class LoadSummaryPrinter {
         out.println();
         printTotals(tables);
         printReasons(tables, TableStats::rejected, "Rejected %s rows:");
-        printReasons(tables, TableStats::removed, "Removed %s rows (key check after loading):");
+        printReasons(tables, TableStats::removed, "Removed %s rows (foreign-key check after loading):");
         out.println();
     }
 

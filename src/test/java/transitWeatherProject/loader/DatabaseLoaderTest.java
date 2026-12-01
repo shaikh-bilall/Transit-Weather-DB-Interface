@@ -291,7 +291,6 @@ class DatabaseLoaderTest {
         // Rows that only get in with foreign keys off (e.g. an older or manual load).
         try (Statement st = connection.createStatement()) {
             st.execute("PRAGMA foreign_keys = OFF");
-            st.execute("INSERT INTO Neighborhood (Name, NeighborhoodID, Polygon) VALUES (NULL, 9, 'x')");
             st.execute("INSERT INTO BusStop VALUES ('20000', 'Orphan stop', 49.0, -97.0, 'Nowhere')");
             st.execute("INSERT INTO StoppedAt VALUES ('BLUE', 'Downtown', '20000')");
             st.execute("INSERT INTO Performance VALUES ('BLUE', 'Downtown', '20000', '2023-09-01',"
@@ -303,7 +302,6 @@ class DatabaseLoaderTest {
 
         Map<String, TableStats> stats = load(50_000).stats();
 
-        assertEquals(1L, stats.get("Neighborhood").removed().byReason().get("NULL primary key: Neighborhood.Name"));
         assertEquals(1L, stats.get("BusStop").removed().byReason()
                 .get("FOREIGN KEY BusStop[NeighborhoodName] -> Neighborhood"));
         assertEquals(List.of("20000"), stats.get("BusStop")
@@ -314,10 +312,9 @@ class DatabaseLoaderTest {
                 .get("FOREIGN KEY PassUp[Date, Time] -> TimeAndWeather"));
 
         assertEquals(0, count("SELECT COUNT(*) FROM pragma_foreign_key_check"));
-        assertEquals(0, count("SELECT COUNT(*) FROM Neighborhood WHERE Name IS NULL"));
         assertEquals(3, count("SELECT COUNT(*) FROM Performance"));
         assertEquals(2, count("SELECT COUNT(*) FROM PassUp"));
-        assertEquals(1, count("PRAGMA foreign_keys"), "foreign keys are switched back on");
+        assertEquals(1, count("PRAGMA foreign_keys"), "foreign keys stay on");
     }
 
     @Test
@@ -334,11 +331,10 @@ class DatabaseLoaderTest {
         assertEquals("INSERT INTO \"Neighborhood\" (\"Name\", \"NeighborhoodID\") VALUES (?, ?)"
                         + " ON CONFLICT (\"Name\") DO NOTHING",
                 InsertSql.skippingExistingKeys(hood, List.of("Name", "NeighborhoodID")));
-        assertEquals(List.of("Name"), hood.nullableKey);
-        assertEquals(List.of(), tables.get("PassUp").nullableKey, "an INTEGER PRIMARY KEY is never NULL");
         assertEquals(List.of("RouteNumber", "RouteDestination", "StopNumber", "Date", "Time",
                 "ScheduledTime", "Deviation"), tables.get("Performance").primaryKey);
-        assertEquals("BusRoute", tables.get("Performance").foreignKeys.get(0).parent());
+        assertEquals(java.util.Set.of("BusRoute", "BusStop", "StoppedAt", "TimeAndWeather"),
+                tables.get("Performance").references);
     }
 
     @Test
