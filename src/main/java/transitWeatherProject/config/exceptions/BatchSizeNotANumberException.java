@@ -1,4 +1,4 @@
-package transitWeatherProject.app.exceptions;
+package transitWeatherProject.config.exceptions;
 
 /**
  * Thrown when the batch size isn't a whole number.

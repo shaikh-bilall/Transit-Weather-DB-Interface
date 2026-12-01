@@ -59,6 +59,12 @@ public interface Application {
 
     QueryResult run(PreparedQuery query) throws SQLException;
 
+    /**
+     * A new database starts with empty tables, so every query can run before the
+     * first load.
+     */
+    void createTablesIfMissing() throws SQLException, IOException;
+
     void deleteAllData() throws SQLException, IOException;
 
     /**

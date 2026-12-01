@@ -1,26 +1,27 @@
-package transitWeatherProject.app;
+package transitWeatherProject.config;
 
 import com.google.common.base.Preconditions;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import transitWeatherProject.app.exceptions.BatchSizeNotANumberException;
-import transitWeatherProject.app.exceptions.MissingArgumentValueException;
-import transitWeatherProject.app.exceptions.NonPositiveBatchSizeException;
-import transitWeatherProject.app.exceptions.UnknownArgumentException;
+import transitWeatherProject.config.exceptions.BatchSizeNotANumberException;
+import transitWeatherProject.config.exceptions.InvalidPathArgumentException;
+import transitWeatherProject.config.exceptions.MissingArgumentValueException;
+import transitWeatherProject.config.exceptions.NonPositiveBatchSizeException;
+import transitWeatherProject.config.exceptions.UnknownArgumentException;
 
-final class LoaderArgumentParser {
+public final class OptionsParser {
 
-    static final String USAGE = "Usage: LoaderMain [--data-dir data] [--db TransitWeather.db]"
-            + " [--reset] [--batch-size 50000]";
+    public static final String USAGE = "Usage: Main [--data-dir data] [--db TransitWeather.db]"
+            + " [--batch-size 50000]";
 
     private final String[] args;
     private int position;
-    private Path dataDir = LoaderOptions.DEFAULT_DATA_DIR;
-    private Path database = LoaderOptions.DEFAULT_DATABASE;
-    private boolean reset;
-    private int batchSize = LoaderOptions.DEFAULT_BATCH_SIZE;
+    private Path dataDir = Options.DEFAULT_DATA_DIR;
+    private Path database = Options.DEFAULT_DATABASE;
+    private int batchSize = Options.DEFAULT_BATCH_SIZE;
 
-    private LoaderArgumentParser(String[] args) {
-        Preconditions.checkNotNull(args, "LoaderArgumentParser: args must not be null");
+    private OptionsParser(String[] args) {
+        Preconditions.checkNotNull(args, "OptionsParser: args must not be null");
         this.args = args;
     }
 
@@ -29,16 +30,17 @@ final class LoaderArgumentParser {
      * @throws MissingArgumentValueException if an option that needs a value is the last argument
      * @throws BatchSizeNotANumberException if the batch size isn't a whole number
      * @throws NonPositiveBatchSizeException if the batch size is zero or negative
+     * @throws InvalidPathArgumentException if the data folder or database file isn't a valid path
      */
-    static LoaderOptions parse(String[] args)
+    public static Options parse(String[] args)
             throws UnknownArgumentException, MissingArgumentValueException, BatchSizeNotANumberException,
-            NonPositiveBatchSizeException {
-        return new LoaderArgumentParser(args).parseAll();
+            NonPositiveBatchSizeException, InvalidPathArgumentException {
+        return new OptionsParser(args).parseAll();
     }
 
-    private LoaderOptions parseAll()
+    private Options parseAll()
             throws UnknownArgumentException, MissingArgumentValueException, BatchSizeNotANumberException,
-            NonPositiveBatchSizeException {
+            NonPositiveBatchSizeException, InvalidPathArgumentException {
         for (position = 0; position < args.length; position++) {
             if (isHelpFlag(args[position])) {
                 return options(true);
@@ -54,11 +56,10 @@ final class LoaderArgumentParser {
 
     private void parseOption(String flag)
             throws UnknownArgumentException, MissingArgumentValueException, BatchSizeNotANumberException,
-            NonPositiveBatchSizeException {
+            NonPositiveBatchSizeException, InvalidPathArgumentException {
         switch (flag) {
-            case "--data-dir" -> dataDir = Path.of(nextValue());
-            case "--db" -> database = Path.of(nextValue());
-            case "--reset" -> reset = true;
+            case "--data-dir" -> dataDir = path(nextValue());
+            case "--db" -> database = path(nextValue());
             case "--batch-size" -> batchSize = positiveInt(nextValue());
             default -> throw new UnknownArgumentException();
         }
@@ -70,6 +71,14 @@ final class LoaderArgumentParser {
             throw new MissingArgumentValueException();
         }
         return args[position];
+    }
+
+    private static Path path(String value) throws InvalidPathArgumentException {
+        try {
+            return Path.of(value);
+        } catch (InvalidPathException notAPath) {
+            throw new InvalidPathArgumentException();
+        }
     }
 
     private static int positiveInt(String value) throws BatchSizeNotANumberException, NonPositiveBatchSizeException {
@@ -85,7 +94,7 @@ final class LoaderArgumentParser {
         return parsed;
     }
 
-    private LoaderOptions options(boolean helpRequested) {
-        return new LoaderOptions(dataDir, database, reset, batchSize, helpRequested);
+    private Options options(boolean helpRequested) {
+        return new Options(dataDir, database, batchSize, helpRequested);
     }
 }

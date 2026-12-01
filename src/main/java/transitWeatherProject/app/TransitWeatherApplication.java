@@ -82,6 +82,13 @@ public final class TransitWeatherApplication implements Application {
     }
 
     @Override
+    public void createTablesIfMissing() throws SQLException, IOException {
+        if (!loads.hasTables()) {
+            loads.recreateTables();
+        }
+    }
+
+    @Override
     public void deleteAllData() throws SQLException, IOException {
         loads.recreateTables();
     }

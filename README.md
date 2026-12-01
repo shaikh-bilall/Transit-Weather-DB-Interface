@@ -39,7 +39,7 @@ Transit-Weather-DB-Interface/
 
 Copy the files exactly as the pipeline wrote them: don't rename, edit or reorganize them. The `data` folder isn't tracked by git.
 
-### 2. Insert the files into the database
+### 2. Start the application
 
 From the project directory, run:
 
@@ -47,28 +47,38 @@ From the project directory, run:
 mvn compile exec:java
 ```
 
-This reads every file in `data/db/` and inserts it into the database file `TransitWeather.db` at the project root. The database is created automatically if it doesn't exist.
+The application opens the database file `TransitWeather.db` at the project root, creating it with empty tables if it doesn't exist, and shows a menu:
+
+| Choice                                  | What it does                                                                                     |
+|-----------------------------------------|--------------------------------------------------------------------------------------------------|
+| Run a predefined query                  | Runs one of the 25 analysis queries with parameters you enter.                                   |
+| Browse a table                          | Shows the rows of one of the 8 tables, filtered by values you enter.                             |
+| Delete all data                         | Empties every table.                                                                             |
+| Repopulate from the data folder         | Deletes all data, then inserts every file in `data/db/`.                                         |
+| Add new data from the data folder       | Inserts the rows in `data/db/` that aren't in the database yet.                                  |
+| Help                                    | Explains the menus and how to enter values.                                                      |
+
+To fill a new database, choose **Repopulate**. Each query asks for its parameters one at a time; press Enter to keep the value shown in brackets. A result shows at most 25 rows and says when more rows match.
 
 Optional settings go inside `"-Dexec.args=..."`, for example:
 
 ```powershell
-mvn compile exec:java "-Dexec.args=--reset"
+mvn compile exec:java "-Dexec.args=--db Test.db"
 ```
 
-Separate several settings with spaces, e.g. `"-Dexec.args=--reset --db Test.db"`.
+Separate several settings with spaces, e.g. `"-Dexec.args=--db Test.db --data-dir other"`.
 
 | Option          | Meaning                                                                          |
 |-----------------|----------------------------------------------------------------------------------|
-| `--reset`       | Delete all data and re-create the tables before inserting.                       |
-| `--db`          | A different database file to create or add to. Default `TransitWeather.db`.      |
+| `--db`          | A different database file to open or create. Default `TransitWeather.db`.        |
 | `--data-dir`    | A different folder containing `db/`. Default `data`.                             |
-| `--batch-size`  | Rows written per batch. Default 50,000.                                          |
+| `--batch-size`  | Rows written per batch when loading. Default 50,000.                             |
 
 ### Adding more data later
 
-Without `--reset`, new files are added to the existing database, and rows already in it are kept. To add another academic year, generate it with the pipeline, copy its `data/db/` files into this project's `data/db/` folder, and run the command in step 2 again. Running it again over the same files is harmless.
+**Add new data** keeps the rows already in the database and inserts only rows with a new primary key. To add another academic year, generate it with the pipeline, copy its `data/db/` files into this project's `data/db/` folder, and choose **Add new data**. Running it again over the same files is harmless.
 
-When the load finishes, a summary shows how many rows were read and added for each table, and how many were skipped or rejected, with sample locations for any rejected rows. A validated pipeline run should have no rejected rows.
+When a load finishes, a summary shows how many rows were read and added for each table, and how many were skipped or rejected, with sample locations for any rejected rows. A validated pipeline run should have no rejected rows.
 
 A full academic year is large: about 33 million transit rows and a few GB on disk, and loading it takes several minutes.
 

@@ -1,4 +1,4 @@
-package transitWeatherProject.app;
+package transitWeatherProject.ui;
 
 import com.google.common.base.Preconditions;
 import java.io.PrintStream;
