@@ -26,11 +26,7 @@ import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException
  */
 public interface LoadLogic {
 
-    /**
-     * @throws ForeignKeyToMissingTableException if a foreign key references a table the database doesn't have
-     * @throws ForeignKeyCycleException if the foreign keys form a cycle
-     */
-    boolean hasTables() throws SQLException, ForeignKeyToMissingTableException, ForeignKeyCycleException;
+    boolean hasTables() throws SQLException;
 
     void recreateTables() throws SQLException, IOException;
 
@@ -39,10 +35,11 @@ public interface LoadLogic {
      * @throws ForeignKeyCycleException if the foreign keys form a cycle
      * @throws MissingDbDirectoryException if the data directory has no db folder
      * @throws SingleFileAndMonthlyShardsException if a table has both a single file and monthly shards
+     * @throws TableWithoutPrimaryKeyException if a table with files has no primary key
      */
     Load planLoad()
             throws SQLException, IOException, ForeignKeyToMissingTableException, ForeignKeyCycleException,
-            MissingDbDirectoryException, SingleFileAndMonthlyShardsException;
+            MissingDbDirectoryException, SingleFileAndMonthlyShardsException, TableWithoutPrimaryKeyException;
 
     /**
      * @throws MissingCsvHeaderException if a file has no header row
@@ -52,10 +49,9 @@ public interface LoadLogic {
      * @throws RowNarrowerThanHeaderException if a row has fewer fields than its header
      * @throws UnknownCsvColumnException if a file has a column its table doesn't have
      * @throws MissingRequiredCsvColumnException if a file lacks a column its table requires
-     * @throws TableWithoutPrimaryKeyException if a table with files has no primary key
      */
     Load runNextStep(Load load)
             throws SQLException, IOException, MissingCsvHeaderException, DuplicateCsvColumnException,
             UnterminatedQuotedFieldException, RowWiderThanHeaderException, RowNarrowerThanHeaderException,
-            UnknownCsvColumnException, MissingRequiredCsvColumnException, TableWithoutPrimaryKeyException;
+            UnknownCsvColumnException, MissingRequiredCsvColumnException;
 }

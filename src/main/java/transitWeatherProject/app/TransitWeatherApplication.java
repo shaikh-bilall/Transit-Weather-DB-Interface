@@ -20,6 +20,8 @@ import transitWeatherProject.logic.domain.Load;
 import transitWeatherProject.logic.domain.PreparedQuery;
 import transitWeatherProject.logic.domain.QueryEntry;
 import transitWeatherProject.logic.domain.QueryResult;
+import transitWeatherProject.logic.exceptions.ValueAboveMaximumException;
+import transitWeatherProject.logic.exceptions.ValueBelowMinimumException;
 import transitWeatherProject.logic.exceptions.ValueNotADateException;
 import transitWeatherProject.logic.exceptions.ValueNotADecimalNumberException;
 import transitWeatherProject.logic.exceptions.ValueNotATimeException;
@@ -39,17 +41,17 @@ public final class TransitWeatherApplication implements Application {
     }
 
     @Override
-    public List<QueryEntry> predefinedQueries() {
+    public List<QueryEntry> predefinedQueries() throws IOException {
         return queries.predefinedQueries();
     }
 
     @Override
-    public List<QueryEntry> browseQueries() {
+    public List<QueryEntry> browseQueries() throws IOException {
         return queries.browseQueries();
     }
 
     @Override
-    public PreparedQuery open(QueryEntry entry) throws SQLException {
+    public PreparedQuery open(QueryEntry entry) throws SQLException, IOException {
         Preconditions.checkNotNull(entry, "TransitWeatherApplication.open: entry must not be null");
         return queries.prepare(entry.id());
     }
@@ -59,11 +61,13 @@ public final class TransitWeatherApplication implements Application {
      * @throws ValueNotATimeException if the parameter is a time and the input isn't one
      * @throws ValueNotAWholeNumberException if the parameter is an integer and the input isn't one
      * @throws ValueNotADecimalNumberException if the parameter is a decimal and the input isn't a number
+     * @throws ValueBelowMinimumException if the number is below the parameter's minimum
+     * @throws ValueAboveMaximumException if the number is above the parameter's maximum
      */
     @Override
     public PreparedQuery enter(PreparedQuery query, int parameter, String input)
             throws ValueNotADateException, ValueNotATimeException, ValueNotAWholeNumberException,
-            ValueNotADecimalNumberException {
+            ValueNotADecimalNumberException, ValueBelowMinimumException, ValueAboveMaximumException {
         Preconditions.checkNotNull(query, "TransitWeatherApplication.enter: query must not be null");
         Preconditions.checkElementIndex(parameter, query.parameters().size(),
                 "TransitWeatherApplication.enter: parameter");
@@ -87,11 +91,12 @@ public final class TransitWeatherApplication implements Application {
      * @throws ForeignKeyCycleException if the foreign keys form a cycle
      * @throws MissingDbDirectoryException if the data directory has no db folder
      * @throws SingleFileAndMonthlyShardsException if a table has both a single file and monthly shards
+     * @throws TableWithoutPrimaryKeyException if a table with files has no primary key
      */
     @Override
     public Load startRepopulate()
             throws SQLException, IOException, ForeignKeyToMissingTableException, ForeignKeyCycleException,
-            MissingDbDirectoryException, SingleFileAndMonthlyShardsException {
+            MissingDbDirectoryException, SingleFileAndMonthlyShardsException, TableWithoutPrimaryKeyException {
         loads.recreateTables();
         return loads.planLoad();
     }
@@ -101,11 +106,12 @@ public final class TransitWeatherApplication implements Application {
      * @throws ForeignKeyCycleException if the foreign keys form a cycle
      * @throws MissingDbDirectoryException if the data directory has no db folder
      * @throws SingleFileAndMonthlyShardsException if a table has both a single file and monthly shards
+     * @throws TableWithoutPrimaryKeyException if a table with files has no primary key
      */
     @Override
     public Load startAddingData()
             throws SQLException, IOException, ForeignKeyToMissingTableException, ForeignKeyCycleException,
-            MissingDbDirectoryException, SingleFileAndMonthlyShardsException {
+            MissingDbDirectoryException, SingleFileAndMonthlyShardsException, TableWithoutPrimaryKeyException {
         if (!loads.hasTables()) {
             loads.recreateTables();
         }
@@ -120,13 +126,12 @@ public final class TransitWeatherApplication implements Application {
      * @throws RowNarrowerThanHeaderException if a row has fewer fields than its header
      * @throws UnknownCsvColumnException if a file has a column its table doesn't have
      * @throws MissingRequiredCsvColumnException if a file lacks a column its table requires
-     * @throws TableWithoutPrimaryKeyException if a table with files has no primary key
      */
     @Override
     public Load runNextStep(Load load)
             throws SQLException, IOException, MissingCsvHeaderException, DuplicateCsvColumnException,
             UnterminatedQuotedFieldException, RowWiderThanHeaderException, RowNarrowerThanHeaderException,
-            UnknownCsvColumnException, MissingRequiredCsvColumnException, TableWithoutPrimaryKeyException {
+            UnknownCsvColumnException, MissingRequiredCsvColumnException {
         Preconditions.checkNotNull(load, "TransitWeatherApplication.runNextStep: load must not be null");
         Preconditions.checkArgument(!load.finished(), "TransitWeatherApplication.runNextStep: load must not be finished");
         return loads.runNextStep(load);
