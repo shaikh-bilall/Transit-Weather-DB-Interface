@@ -26,6 +26,11 @@
 --   * Performance PK adds Deviation: the source has distinct observations that
 --     share all the other key attributes.
 --   * PassUp PK is PassUpID: the source has events that share Date+PassUpTime.
+--   * BusRoute has no RouteName. Its rows are each route's trip destinations
+--     (GTFS trips.txt headsigns), unioned over each academic year's archives.
+--     Performance and PassUp rows keep the BusRoute destination that their
+--     route's destination matches (exactly, or by one partial match within the
+--     same route); a row that matches no destination, or several, is not loaded.
 --   * StoppedAt is added (it's in the design but was missing from the draft).
 --   * CategoryLookUp is owned by the database: its rows are defined below, and
 --     a trigger classifies each TimeAndWeather hour on insert.
@@ -105,7 +110,7 @@ CREATE TABLE BusStop (
 
 CREATE TABLE BusRoute (
     RouteNumber      VARCHAR(10)  NOT NULL,
-    RouteDestination VARCHAR(100) NOT NULL,
+    RouteDestination VARCHAR(100) NOT NULL,       -- a GTFS trip headsign
     PRIMARY KEY (RouteNumber, RouteDestination)
 );
 
