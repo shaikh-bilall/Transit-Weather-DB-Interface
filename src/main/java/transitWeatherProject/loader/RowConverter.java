@@ -1,5 +1,6 @@
 package transitWeatherProject.loader;
 
+import com.google.common.base.Preconditions;
 import java.util.List;
 import java.util.Optional;
 import transitWeatherProject.schema.TableSchema;
@@ -10,8 +11,16 @@ final class RowConverter {
     private final int[] keyIndexes;
 
     RowConverter(TableSchema table, List<String> header) {
+        checkRowConverter(table, header);
         this.keyColumns = table.primaryKey;
         this.keyIndexes = keyColumns.stream().mapToInt(header::indexOf).toArray();
+    }
+
+    private static void checkRowConverter(TableSchema table, List<String> header) {
+        Preconditions.checkNotNull(table, "RowConverter: table must not be null");
+        Preconditions.checkNotNull(header, "RowConverter: header must not be null");
+        Preconditions.checkArgument(header.containsAll(table.primaryKey),
+                "RowConverter: header must contain every primary-key column");
     }
 
     Optional<String> firstEmptyKeyColumn(String[] row) {

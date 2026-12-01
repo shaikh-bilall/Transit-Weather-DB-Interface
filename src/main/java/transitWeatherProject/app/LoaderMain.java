@@ -1,5 +1,6 @@
 package transitWeatherProject.app;
 
+import java.util.Optional;
 import transitWeatherProject.utils.Stopwatch;
 
 /**
@@ -19,29 +20,23 @@ public final class LoaderMain {
     }
 
     public static void main(String[] args) {
-        LoaderOptions options;
-        try {
-            options = LoaderArgumentParser.parse(args);
-        } catch (IllegalArgumentException e) {
-            System.err.println("Error: " + e.getMessage());
-            System.err.println(LoaderArgumentParser.USAGE);
+        Optional<LoaderOptions> options = new ArgumentReader(System.err).read(args);
+        if (options.isEmpty()) {
             System.exit(EXIT_BAD_ARGUMENTS);
             return;
         }
-        if (options.helpRequested()) {
+        if (options.get().helpRequested()) {
             System.err.println(LoaderArgumentParser.USAGE);
             return;
         }
-        runLoad(options);
+        runLoad(options.get());
     }
 
     private static void runLoad(LoaderOptions options) {
         Stopwatch stopwatch = Stopwatch.start();
-        try {
-            new LoadCommand(System.out).run(options);
-        } catch (Exception e) {
-            System.err.println("Load failed: " + e.getMessage());
+        if (!new LoadRunner(System.out, System.err).run(options)) {
             System.exit(EXIT_LOAD_FAILED);
+            return;
         }
         System.out.printf("Finished in %.1f s.%n", stopwatch.elapsedSeconds());
     }

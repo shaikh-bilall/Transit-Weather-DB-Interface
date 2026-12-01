@@ -1,5 +1,6 @@
 package transitWeatherProject.datafiles;
 
+import com.google.common.base.Preconditions;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -7,7 +8,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import transitWeatherProject.exceptions.DataDirectoryException;
+import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
+import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 
 /**
  * Finds the CSV files for each table under the pipeline's {@code data/db/} directory.
@@ -24,28 +26,33 @@ public final class TableFiles {
 
     private final Path dbDir;
 
-    public TableFiles(Path dataDir) {
+    /**
+     * @throws MissingDbDirectoryException if {@code dataDir} has no {@code db} folder
+     */
+    public TableFiles(Path dataDir) throws MissingDbDirectoryException {
+        Preconditions.checkNotNull(dataDir, "TableFiles: dataDir must not be null");
         this.dbDir = dataDir.resolve(DB_DIR);
-        requireDbDirectory(dataDir);
+        if (!Files.isDirectory(dbDir)) {
+            throw new MissingDbDirectoryException();
+        }
     }
 
     public Path dbDir() {
         return dbDir;
     }
 
-    public List<Path> forTable(String table) throws IOException {
+    /**
+     * @throws SingleFileAndMonthlyShardsException if the table has both a single file and monthly shards
+     */
+    public List<Path> forTable(String table) throws IOException, SingleFileAndMonthlyShardsException {
+        Preconditions.checkNotNull(table, "TableFiles.forTable: table must not be null");
         List<Path> files = listRegularFiles();
         Optional<Path> singleFile = findSingleFile(files, table);
         List<Path> shards = findShardsInOrder(files, table);
-        requireOneLayout(table, singleFile, shards);
-        return singleFile.map(List::of).orElse(shards);
-    }
-
-    private void requireDbDirectory(Path dataDir) {
-        if (!Files.isDirectory(dbDir)) {
-            throw new DataDirectoryException("No '" + DB_DIR + "' directory under " + dataDir.toAbsolutePath()
-                    + ". Copy the pipeline's data/db/ folder into this project's data/ folder.");
+        if (singleFile.isPresent() && !shards.isEmpty()) {
+            throw new SingleFileAndMonthlyShardsException();
         }
+        return singleFile.map(List::of).orElse(shards);
     }
 
     private List<Path> listRegularFiles() throws IOException {
@@ -55,24 +62,13 @@ public final class TableFiles {
     }
 
     private static Optional<Path> findSingleFile(List<Path> files, String table) {
-        String singleName = singleFileName(table);
+        String singleName = table + ".csv";
         return files.stream().filter(path -> fileName(path).equals(singleName)).findFirst();
     }
 
     private static List<Path> findShardsInOrder(List<Path> files, String table) {
         Pattern shardName = Pattern.compile(Pattern.quote(table) + MONTHLY_SHARD_SUFFIX);
         return files.stream().filter(path -> shardName.matcher(fileName(path)).matches()).sorted().toList();
-    }
-
-    private void requireOneLayout(String table, Optional<Path> singleFile, List<Path> shards) {
-        if (singleFile.isPresent() && !shards.isEmpty()) {
-            throw new DataDirectoryException("Both " + singleFileName(table) + " and monthly shards of " + table
-                    + " exist in " + dbDir + "; the pipeline must write one or the other.");
-        }
-    }
-
-    private static String singleFileName(String table) {
-        return table + ".csv";
     }
 
     private static String fileName(Path path) {

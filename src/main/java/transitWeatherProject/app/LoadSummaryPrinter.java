@@ -1,5 +1,6 @@
 package transitWeatherProject.app;
 
+import com.google.common.base.Preconditions;
 import java.io.PrintStream;
 import java.util.Collection;
 import java.util.Map;
@@ -12,10 +13,12 @@ final class LoadSummaryPrinter {
     private final PrintStream out;
 
     LoadSummaryPrinter(PrintStream out) {
+        Preconditions.checkNotNull(out, "LoadSummaryPrinter: out must not be null");
         this.out = out;
     }
 
     void print(Map<String, TableStats> stats) {
+        Preconditions.checkNotNull(stats, "LoadSummaryPrinter.print: stats must not be null");
         Collection<TableStats> tables = stats.values();
         out.println();
         printTotals(tables);

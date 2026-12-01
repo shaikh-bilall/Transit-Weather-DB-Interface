@@ -5,14 +5,17 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import transitWeatherProject.exceptions.SchemaException;
+import transitWeatherProject.schema.exceptions.ForeignKeyCycleException;
+import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
 
 final class DependencyOrder {
 
     private DependencyOrder() {
     }
 
-    static List<TableSchema> parentsFirst(Map<String, TableSchema> tables) {
+    static List<TableSchema> parentsFirst(Map<String, TableSchema> tables)
+            throws ForeignKeyToMissingTableException, ForeignKeyCycleException {
+        requireReferencedTablesExist(tables);
         List<TableSchema> ordered = new ArrayList<>();
         Set<String> placed = new LinkedHashSet<>();
         while (placed.size() < tables.size()) {
@@ -24,9 +27,20 @@ final class DependencyOrder {
                     progress = true;
                 }
             }
-            requireProgress(progress, tables);
+            if (!progress) {
+                throw new ForeignKeyCycleException();
+            }
         }
         return ordered;
+    }
+
+    private static void requireReferencedTablesExist(Map<String, TableSchema> tables)
+            throws ForeignKeyToMissingTableException {
+        for (TableSchema table : tables.values()) {
+            if (!tables.keySet().containsAll(table.references)) {
+                throw new ForeignKeyToMissingTableException();
+            }
+        }
     }
 
     private static boolean parentsArePlaced(TableSchema table, Set<String> placed) {
@@ -36,12 +50,5 @@ final class DependencyOrder {
             }
         }
         return true;
-    }
-
-    private static void requireProgress(boolean progress, Map<String, TableSchema> tables) {
-        if (!progress) {
-            throw new SchemaException("Foreign keys form a cycle among tables " + tables.keySet()
-                    + "; cannot choose a load order.");
-        }
     }
 }

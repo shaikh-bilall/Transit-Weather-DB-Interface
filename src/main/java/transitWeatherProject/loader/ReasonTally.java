@@ -1,5 +1,6 @@
 package transitWeatherProject.loader;
 
+import com.google.common.base.Preconditions;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -21,6 +22,8 @@ public final class ReasonTally {
     }
 
     void add(String reason, long count, List<String> newSamples) {
+        Preconditions.checkNotNull(reason, "ReasonTally.add: reason must not be null");
+        Preconditions.checkNotNull(newSamples, "ReasonTally.add: newSamples must not be null");
         counts.merge(reason, count, Long::sum);
         List<String> kept = samples.computeIfAbsent(reason, k -> new ArrayList<>());
         for (String sample : newSamples) {

@@ -20,7 +20,9 @@ import java.util.Map;
 import transitWeatherProject.database.SchemaManager;
 import transitWeatherProject.database.SqliteConnections;
 import transitWeatherProject.datafiles.TableFiles;
-import transitWeatherProject.exceptions.LoadException;
+import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
+import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
+import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
 import transitWeatherProject.schema.SchemaReader;
 import transitWeatherProject.schema.TableSchema;
 import org.junit.jupiter.api.AfterEach;
@@ -344,8 +346,7 @@ class DatabaseLoaderTest {
         file("BusRoute.csv",
                 "RouteNumber,RouteDestination,Colour",
                 "BLUE,Downtown,blue");
-        LoadException e = assertThrows(LoadException.class, () -> load(50_000));
-        assertTrue(e.getMessage().contains("unknown columns [Colour]"), e.getMessage());
+        assertThrows(UnknownCsvColumnException.class, () -> load(50_000));
         assertEquals(0, count("SELECT COUNT(*) FROM BusRoute"));
     }
 
@@ -354,8 +355,7 @@ class DatabaseLoaderTest {
         file("BusRoute.csv",
                 "RouteNumber",
                 "BLUE");
-        LoadException e = assertThrows(LoadException.class, () -> load(50_000));
-        assertTrue(e.getMessage().contains("missing required columns [RouteDestination]"), e.getMessage());
+        assertThrows(MissingRequiredCsvColumnException.class, () -> load(50_000));
     }
 
     @Test
@@ -385,7 +385,15 @@ class DatabaseLoaderTest {
     void requiresTheSchemaToExist(@TempDir Path other) throws Exception {
         try (Connection empty = SqliteConnections.openWithForeignKeys(other.resolve("empty.db"))) {
             DatabaseLoader loader = new DatabaseLoader(empty, 10, new PrintStream(new ByteArrayOutputStream()));
-            assertThrows(LoadException.class, () -> loader.load(new TableFiles(dataDir)));
+            assertThrows(IllegalStateException.class, () -> loader.load(new TableFiles(dataDir)));
         }
+    }
+
+    @Test
+    void rejectsAForeignKeyToATableTheDatabaseDoesNotHave() throws Exception {
+        try (Statement st = connection.createStatement()) {
+            st.execute("CREATE TABLE Orphan (Id INTEGER PRIMARY KEY, Missing TEXT REFERENCES NoSuchTable (Name))");
+        }
+        assertThrows(ForeignKeyToMissingTableException.class, () -> load(50_000));
     }
 }

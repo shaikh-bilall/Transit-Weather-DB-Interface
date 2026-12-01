@@ -3,6 +3,7 @@ package transitWeatherProject.loader;
 import static transitWeatherProject.utils.SqlIdentifiers.quote;
 import static transitWeatherProject.utils.SqlIdentifiers.quoteAll;
 
+import com.google.common.base.Preconditions;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -16,6 +17,7 @@ final class ViolationRemover {
     private final Connection connection;
 
     ViolationRemover(Connection connection) {
+        Preconditions.checkNotNull(connection, "ViolationRemover: connection must not be null");
         this.connection = connection;
     }
 

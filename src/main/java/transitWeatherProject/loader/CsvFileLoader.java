@@ -1,11 +1,20 @@
 package transitWeatherProject.loader;
 
+import com.google.common.base.Preconditions;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Optional;
 import transitWeatherProject.csv.CsvReader;
+import transitWeatherProject.csv.exceptions.DuplicateCsvColumnException;
+import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
+import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
+import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
+import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
+import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
+import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
+import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
 import transitWeatherProject.schema.TableSchema;
 
 final class CsvFileLoader {
@@ -16,13 +25,18 @@ final class CsvFileLoader {
     private final TableStats stats;
 
     CsvFileLoader(Connection connection, int batchSize, TableSchema table, TableStats stats) {
+        checkCsvFileLoader(connection, batchSize, table, stats);
         this.connection = connection;
         this.batchSize = batchSize;
         this.table = table;
         this.stats = stats;
     }
 
-    long load(Path path) throws SQLException, IOException {
+    long load(Path path)
+            throws SQLException, IOException, MissingCsvHeaderException, DuplicateCsvColumnException,
+            UnterminatedQuotedFieldException, RowWiderThanHeaderException, RowNarrowerThanHeaderException,
+            UnknownCsvColumnException, MissingRequiredCsvColumnException, TableWithoutPrimaryKeyException {
+        Preconditions.checkNotNull(path, "CsvFileLoader.load: path must not be null");
         long rowsRead;
         try (CsvReader csv = new CsvReader(path);
              InsertBatcher insert = new InsertBatcher(connection, table, HeaderValidator.validate(table, csv), stats)) {
@@ -32,8 +46,17 @@ final class CsvFileLoader {
         return rowsRead;
     }
 
+    private static void checkCsvFileLoader(Connection connection, int batchSize, TableSchema table,
+                                           TableStats stats) {
+        Preconditions.checkNotNull(connection, "CsvFileLoader: connection must not be null");
+        Preconditions.checkArgument(batchSize > 0, "CsvFileLoader: batchSize must be positive");
+        Preconditions.checkNotNull(table, "CsvFileLoader: table must not be null");
+        Preconditions.checkNotNull(stats, "CsvFileLoader: stats must not be null");
+    }
+
     private long insertAllRows(CsvReader csv, InsertBatcher insert, RowConverter converter)
-            throws SQLException, IOException {
+            throws SQLException, IOException, UnterminatedQuotedFieldException, RowWiderThanHeaderException,
+            RowNarrowerThanHeaderException {
         String fileName = csv.path().getFileName().toString();
         long rowsRead = 0;
         String[] row;

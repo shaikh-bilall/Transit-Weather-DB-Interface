@@ -3,12 +3,12 @@ package transitWeatherProject.loader;
 import static transitWeatherProject.utils.SqlIdentifiers.literal;
 import static transitWeatherProject.utils.SqlIdentifiers.quote;
 
+import com.google.common.base.Preconditions;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import transitWeatherProject.exceptions.LoadException;
 import transitWeatherProject.schema.ForeignKey;
 import transitWeatherProject.schema.TableSchema;
 import transitWeatherProject.utils.SqlStatements;
@@ -28,12 +28,15 @@ final class IntegrityChecker {
     private final ViolationRemover remover;
 
     IntegrityChecker(Connection connection) {
+        Preconditions.checkNotNull(connection, "IntegrityChecker: connection must not be null");
         this.connection = connection;
         this.remover = new ViolationRemover(connection);
     }
 
     // fixme: foreign keys are switched off so that a referenced parent row can be deleted.
     void removeViolations(List<TableSchema> tables, Map<String, TableStats> stats) throws SQLException {
+        Preconditions.checkNotNull(tables, "IntegrityChecker.removeViolations: tables must not be null");
+        Preconditions.checkNotNull(stats, "IntegrityChecker.removeViolations: stats must not be null");
         Map<String, TableSchema> byName = indexByName(tables);
         SqlStatements.executeOutsideTransaction(connection, "PRAGMA foreign_keys = OFF");
         try {
@@ -84,9 +87,7 @@ final class IntegrityChecker {
     }
 
     private void requireNoForeignKeyViolations(TableSchema table) throws SQLException {
-        if (hasForeignKeyViolations(table)) {
-            throw new LoadException("Table " + table.name
-                    + " still breaks a foreign key after its orphaned rows were removed.");
-        }
+        Preconditions.checkState(!hasForeignKeyViolations(table),
+                "IntegrityChecker.cleanTable: no orphaned rows may remain after removing them");
     }
 }

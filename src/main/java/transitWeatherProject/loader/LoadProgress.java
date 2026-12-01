@@ -1,5 +1,6 @@
 package transitWeatherProject.loader;
 
+import com.google.common.base.Preconditions;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import transitWeatherProject.datafiles.TableFiles;
@@ -9,6 +10,7 @@ final class LoadProgress {
     private final PrintStream out;
 
     LoadProgress(PrintStream out) {
+        Preconditions.checkNotNull(out, "LoadProgress: out must not be null");
         this.out = out;
     }
 

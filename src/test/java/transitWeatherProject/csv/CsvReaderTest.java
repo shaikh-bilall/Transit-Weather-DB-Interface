@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,7 +12,11 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import transitWeatherProject.exceptions.CsvFormatException;
+import transitWeatherProject.csv.exceptions.DuplicateCsvColumnException;
+import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
+import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
+import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
+import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
 
 class CsvReaderTest {
 
@@ -27,7 +30,7 @@ class CsvReaderTest {
     }
 
     @Test
-    void readsHeaderAndRows() throws IOException {
+    void readsHeaderAndRows() throws Exception {
         try (CsvReader csv = new CsvReader(write("A,B\n1,2\n3,4\n"))) {
             assertEquals(List.of("A", "B"), csv.header());
             assertArrayEquals(new String[] {"1", "2"}, csv.next());
@@ -37,14 +40,14 @@ class CsvReaderTest {
     }
 
     @Test
-    void handlesQuotesEmbeddedCommasNewlinesAndDoubledQuotes() throws IOException {
+    void handlesQuotesEmbeddedCommasNewlinesAndDoubledQuotes() throws Exception {
         try (CsvReader csv = new CsvReader(write("A,B,C\n\"x, y\",\"say \"\"hi\"\"\",\"two\nlines\"\n"))) {
             assertArrayEquals(new String[] {"x, y", "say \"hi\"", "two\nlines"}, csv.next());
         }
     }
 
     @Test
-    void ignoresByteOrderMarkCarriageReturnsAndBlankLines() throws IOException {
+    void ignoresByteOrderMarkCarriageReturnsAndBlankLines() throws Exception {
         try (CsvReader csv = new CsvReader(write("﻿A,B\r\n\r\n1,\r\n"))) {
             assertEquals(List.of("A", "B"), csv.header());
             assertArrayEquals(new String[] {"1", ""}, csv.next());
@@ -53,7 +56,7 @@ class CsvReaderTest {
     }
 
     @Test
-    void reportsThePhysicalLineARecordStartsOn() throws IOException {
+    void reportsThePhysicalLineARecordStartsOn() throws Exception {
         try (CsvReader csv = new CsvReader(write("A,B\n\"multi\nline\",1\n\n2,3\n"))) {
             csv.next();
             assertEquals(2, csv.lineNumber());
@@ -63,27 +66,33 @@ class CsvReaderTest {
     }
 
     @Test
-    void rejectsRowsWithTheWrongNumberOfFields() throws IOException {
+    void rejectsARowWiderThanTheHeader() throws Exception {
         try (CsvReader csv = new CsvReader(write("A,B\n1,2,3\n"))) {
-            CsvFormatException e = assertThrows(CsvFormatException.class, csv::next);
-            assertTrue(e.getMessage().contains("line 2"), e.getMessage());
+            assertThrows(RowWiderThanHeaderException.class, csv::next);
+        }
+    }
+
+    @Test
+    void rejectsARowNarrowerThanTheHeader() throws Exception {
+        try (CsvReader csv = new CsvReader(write("A,B,C\n1,2\n"))) {
+            assertThrows(RowNarrowerThanHeaderException.class, csv::next);
         }
     }
 
     @Test
     void rejectsDuplicateHeaderNames() {
-        assertThrows(CsvFormatException.class, () -> new CsvReader(write("A,A\n1,2\n")).close());
+        assertThrows(DuplicateCsvColumnException.class, () -> new CsvReader(write("A,A\n1,2\n")).close());
     }
 
     @Test
     void rejectsAnEmptyFile() {
-        assertThrows(CsvFormatException.class, () -> new CsvReader(write("")).close());
+        assertThrows(MissingCsvHeaderException.class, () -> new CsvReader(write("")).close());
     }
 
     @Test
-    void rejectsAnUnterminatedQuote() throws IOException {
+    void rejectsAnUnterminatedQuote() throws Exception {
         try (CsvReader csv = new CsvReader(write("A\n\"open\n"))) {
-            assertThrows(CsvFormatException.class, csv::next);
+            assertThrows(UnterminatedQuotedFieldException.class, csv::next);
         }
     }
 }

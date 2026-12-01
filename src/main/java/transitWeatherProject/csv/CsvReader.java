@@ -1,13 +1,18 @@
 package transitWeatherProject.csv;
 
+import com.google.common.base.Preconditions;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import transitWeatherProject.exceptions.CsvFormatException;
+import java.util.Set;
+import transitWeatherProject.csv.exceptions.DuplicateCsvColumnException;
+import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
+import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
+import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
+import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
 
 /**
  * Streams a comma-separated file whose first row names its columns. Every record
@@ -17,15 +22,23 @@ public final class CsvReader implements AutoCloseable {
 
     private final Path path;
     private final CsvRecordParser parser;
-    private final Map<String, Integer> headerIndex = new HashMap<>();
     private final List<String> header;
 
-    public CsvReader(Path path) throws IOException {
+    /**
+     * @throws MissingCsvHeaderException if the file has no header row
+     * @throws DuplicateCsvColumnException if the header names a column twice
+     * @throws UnterminatedQuotedFieldException if the file ends inside a quoted header field
+     */
+    public CsvReader(Path path)
+            throws IOException, MissingCsvHeaderException, DuplicateCsvColumnException,
+            UnterminatedQuotedFieldException {
+        Preconditions.checkNotNull(path, "CsvReader: path must not be null");
         this.path = path;
         this.parser = new CsvRecordParser(path);
         try {
             this.header = readHeader();
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | MissingCsvHeaderException | DuplicateCsvColumnException
+                 | UnterminatedQuotedFieldException | RuntimeException e) {
             parser.close();
             throw e;
         }
@@ -39,20 +52,18 @@ public final class CsvReader implements AutoCloseable {
         return header;
     }
 
-    public int column(String name) {
-        Integer index = headerIndex.get(name);
-        if (index == null) {
-            throw new CsvFormatException("CSV file " + path.getFileName() + " is missing required column '"
-                    + name + "'. Found columns: " + header);
-        }
-        return index;
-    }
-
     public long lineNumber() {
         return parser.recordStartLine();
     }
 
-    public String[] next() throws IOException {
+    /**
+     * @throws RowWiderThanHeaderException if the record has more fields than the header
+     * @throws RowNarrowerThanHeaderException if the record has fewer fields than the header
+     * @throws UnterminatedQuotedFieldException if the file ends inside a quoted field
+     */
+    public String[] next()
+            throws IOException, RowWiderThanHeaderException, RowNarrowerThanHeaderException,
+            UnterminatedQuotedFieldException {
         String[] record = nextNonBlankRecord();
         if (record != null) {
             requireHeaderWidth(record);
@@ -60,27 +71,26 @@ public final class CsvReader implements AutoCloseable {
         return record;
     }
 
-    private List<String> readHeader() throws IOException {
+    private List<String> readHeader()
+            throws IOException, MissingCsvHeaderException, DuplicateCsvColumnException,
+            UnterminatedQuotedFieldException {
         String[] names = nextNonBlankRecord();
         if (names == null) {
-            throw new CsvFormatException("CSV file has no header row: " + path);
+            throw new MissingCsvHeaderException();
         }
         List<String> columns = new ArrayList<>(names.length);
+        Set<String> seen = new HashSet<>();
         for (String name : names) {
             String column = name.strip();
-            registerColumn(column, columns.size());
+            if (!seen.add(column)) {
+                throw new DuplicateCsvColumnException();
+            }
             columns.add(column);
         }
         return Collections.unmodifiableList(columns);
     }
 
-    private void registerColumn(String column, int index) {
-        if (headerIndex.putIfAbsent(column, index) != null) {
-            throw new CsvFormatException("CSV file has duplicate column '" + column + "': " + path);
-        }
-    }
-
-    private String[] nextNonBlankRecord() throws IOException {
+    private String[] nextNonBlankRecord() throws IOException, UnterminatedQuotedFieldException {
         String[] record;
         do {
             record = parser.readRecord();
@@ -92,10 +102,13 @@ public final class CsvReader implements AutoCloseable {
         return record.length == 1 && record[0].isEmpty();
     }
 
-    private void requireHeaderWidth(String[] record) {
-        if (record.length != header.size()) {
-            throw new CsvFormatException(path.getFileName() + " line " + lineNumber() + ": expected "
-                    + header.size() + " fields but found " + record.length + ".");
+    private void requireHeaderWidth(String[] record)
+            throws RowWiderThanHeaderException, RowNarrowerThanHeaderException {
+        if (record.length > header.size()) {
+            throw new RowWiderThanHeaderException();
+        }
+        if (record.length < header.size()) {
+            throw new RowNarrowerThanHeaderException();
         }
     }
 

@@ -1,5 +1,6 @@
 package transitWeatherProject.loader;
 
+import com.google.common.base.Preconditions;
 
 /**
  * Counts for one table during a load: rows read, inserted, skipped and rejected,
@@ -17,6 +18,7 @@ public final class TableStats {
     private final ReasonTally removed = new ReasonTally();
 
     public TableStats(String table) {
+        Preconditions.checkNotNull(table, "TableStats: table must not be null");
         this.table = table;
     }
 

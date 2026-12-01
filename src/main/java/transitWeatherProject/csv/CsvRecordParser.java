@@ -1,5 +1,6 @@
 package transitWeatherProject.csv;
 
+import com.google.common.base.Preconditions;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -7,7 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import transitWeatherProject.exceptions.CsvFormatException;
+import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
 
 /**
  * Splits a file into RFC 4180 records: quoted fields may contain commas, doubled
@@ -19,7 +20,6 @@ final class CsvRecordParser implements AutoCloseable {
     private static final char BYTE_ORDER_MARK = '﻿';
     private static final int END_OF_FILE = -1;
 
-    private final Path path;
     private final BufferedReader reader;
     private final StringBuilder field = new StringBuilder(64);
     private final List<String> fields = new ArrayList<>(16);
@@ -28,7 +28,7 @@ final class CsvRecordParser implements AutoCloseable {
     private long currentLine = 1;
 
     CsvRecordParser(Path path) throws IOException {
-        this.path = path;
+        Preconditions.checkNotNull(path, "CsvRecordParser: path must not be null");
         this.reader = new BufferedReader(Files.newBufferedReader(path, StandardCharsets.UTF_8), BUFFER_SIZE);
         skipByteOrderMark();
     }
@@ -37,7 +37,7 @@ final class CsvRecordParser implements AutoCloseable {
         return recordStartLine;
     }
 
-    String[] readRecord() throws IOException {
+    String[] readRecord() throws IOException, UnterminatedQuotedFieldException {
         startRecord();
         boolean sawAnything = false;
         int c;
@@ -122,10 +122,9 @@ final class CsvRecordParser implements AutoCloseable {
         return fields.toArray(new String[0]);
     }
 
-    private void requireClosedQuotes() {
+    private void requireClosedQuotes() throws UnterminatedQuotedFieldException {
         if (inQuotes) {
-            throw new CsvFormatException(path.getFileName() + " line " + recordStartLine
-                    + ": unterminated quoted field at end of file.");
+            throw new UnterminatedQuotedFieldException();
         }
     }
 

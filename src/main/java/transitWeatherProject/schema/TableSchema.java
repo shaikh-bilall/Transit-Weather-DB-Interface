@@ -1,5 +1,6 @@
 package transitWeatherProject.schema;
 
+import com.google.common.base.Preconditions;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -20,6 +21,7 @@ public final class TableSchema {
     public final List<ForeignKey> foreignKeys;
 
     TableSchema(String name, TableColumns columns, List<ForeignKey> foreignKeys) {
+        checkTableSchema(name, columns, foreignKeys);
         this.name = name;
         this.columns = Collections.unmodifiableList(columns.names());
         this.required = Collections.unmodifiableSet(columns.required());
@@ -27,6 +29,12 @@ public final class TableSchema {
         this.nullableKey = Collections.unmodifiableList(columns.nullableKey());
         this.foreignKeys = Collections.unmodifiableList(foreignKeys);
         this.references = Collections.unmodifiableSet(parentTables(foreignKeys));
+    }
+
+    private static void checkTableSchema(String name, TableColumns columns, List<ForeignKey> foreignKeys) {
+        Preconditions.checkNotNull(name, "TableSchema: name must not be null");
+        Preconditions.checkNotNull(columns, "TableSchema: columns must not be null");
+        Preconditions.checkNotNull(foreignKeys, "TableSchema: foreignKeys must not be null");
     }
 
     private static Set<String> parentTables(List<ForeignKey> foreignKeys) {

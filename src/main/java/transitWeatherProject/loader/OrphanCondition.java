@@ -2,9 +2,9 @@ package transitWeatherProject.loader;
 
 import static transitWeatherProject.utils.SqlIdentifiers.quote;
 
+import com.google.common.base.Preconditions;
 import java.util.ArrayList;
 import java.util.List;
-import transitWeatherProject.exceptions.SchemaException;
 import transitWeatherProject.schema.ForeignKey;
 import transitWeatherProject.schema.TableSchema;
 
@@ -18,7 +18,7 @@ final class OrphanCondition {
     }
 
     static String of(TableSchema child, ForeignKey fk, TableSchema parent) {
-        requireParent(child, fk, parent);
+        checkOrphanCondition(child, fk, parent);
         List<String> parentColumns = fk.referencedColumns(parent);
         String childTable = quote(child.name);
         String parentTable = quote(parent.name);
@@ -33,9 +33,9 @@ final class OrphanCondition {
                 + String.join(" AND ", matches) + ")";
     }
 
-    private static void requireParent(TableSchema child, ForeignKey fk, TableSchema parent) {
-        if (parent == null) {
-            throw new SchemaException("Table " + child.name + " references missing table " + fk.parent());
-        }
+    private static void checkOrphanCondition(TableSchema child, ForeignKey fk, TableSchema parent) {
+        Preconditions.checkNotNull(child, "OrphanCondition.of: child must not be null");
+        Preconditions.checkNotNull(fk, "OrphanCondition.of: fk must not be null");
+        Preconditions.checkNotNull(parent, "OrphanCondition.of: parent must not be null");
     }
 }

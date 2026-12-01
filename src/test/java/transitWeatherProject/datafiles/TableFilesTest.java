@@ -10,7 +10,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import transitWeatherProject.exceptions.DataDirectoryException;
+import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
+import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 
 class TableFilesTest {
 
@@ -32,13 +33,13 @@ class TableFilesTest {
     }
 
     @Test
-    void findsASingleTableFile() throws IOException {
+    void findsASingleTableFile() throws Exception {
         touch("BusStop.csv");
         assertEquals(List.of("BusStop.csv"), names(new TableFiles(dataDir).forTable("BusStop")));
     }
 
     @Test
-    void findsMonthlyShardsInChronologicalOrder() throws IOException {
+    void findsMonthlyShardsInChronologicalOrder() throws Exception {
         touch("Performance-2024-01.csv");
         touch("Performance-2023-12.csv");
         touch("Performance-2023-09.csv");
@@ -47,7 +48,7 @@ class TableFilesTest {
     }
 
     @Test
-    void ignoresFilesOutsideTheNamingContract() throws IOException {
+    void ignoresFilesOutsideTheNamingContract() throws Exception {
         touch("Performance-2023-13.csv");   // no month 13
         touch("Performance-2023-9.csv");    // month must be two digits
         touch("Performance.txt");
@@ -57,21 +58,21 @@ class TableFilesTest {
     }
 
     @Test
-    void doesNotConfuseTablesThatSharePrefixes() throws IOException {
+    void doesNotConfuseTablesThatSharePrefixes() throws Exception {
         touch("Bus.csv");
         touch("BusStop.csv");
         assertEquals(List.of("Bus.csv"), names(new TableFiles(dataDir).forTable("Bus")));
     }
 
     @Test
-    void rejectsASingleFileAlongsideShards() throws IOException {
+    void rejectsASingleFileAlongsideShards() throws Exception {
         touch("PassUp.csv");
         touch("PassUp-2023-09.csv");
-        assertThrows(DataDirectoryException.class, () -> new TableFiles(dataDir).forTable("PassUp"));
+        assertThrows(SingleFileAndMonthlyShardsException.class, () -> new TableFiles(dataDir).forTable("PassUp"));
     }
 
     @Test
     void requiresADbDirectory(@TempDir Path empty) {
-        assertThrows(DataDirectoryException.class, () -> new TableFiles(empty));
+        assertThrows(MissingDbDirectoryException.class, () -> new TableFiles(empty));
     }
 }

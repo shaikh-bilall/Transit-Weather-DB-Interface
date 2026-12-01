@@ -1,12 +1,13 @@
 package transitWeatherProject.loader;
 
+import com.google.common.base.Preconditions;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
-import transitWeatherProject.exceptions.LoadException;
+import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
 import transitWeatherProject.schema.TableSchema;
 import transitWeatherProject.utils.SqliteMessages;
 
@@ -29,9 +30,12 @@ public final class InsertBatcher implements AutoCloseable {
     private final List<Object[]> rows = new ArrayList<>();
     private final List<String> origins = new ArrayList<>();
 
+    /**
+     * @throws TableWithoutPrimaryKeyException if the table has no primary key
+     */
     public InsertBatcher(Connection connection, TableSchema table, List<String> columns, TableStats stats)
-            throws SQLException {
-        requireTableColumns(table, columns);
+            throws SQLException, TableWithoutPrimaryKeyException {
+        checkInsertBatcher(connection, table, columns, stats);
         this.connection = connection;
         this.stats = stats;
         this.columnCount = columns.size();
@@ -39,7 +43,10 @@ public final class InsertBatcher implements AutoCloseable {
     }
 
     public void add(Object[] values, String origin) throws SQLException {
-        requireColumnCount(values);
+        Preconditions.checkNotNull(values, "InsertBatcher.add: values must not be null");
+        Preconditions.checkNotNull(origin, "InsertBatcher.add: origin must not be null");
+        Preconditions.checkArgument(values.length == columnCount,
+                "InsertBatcher.add: values must have one entry per column");
         bind(values);
         statement.addBatch();
         rows.add(values);
@@ -63,18 +70,14 @@ public final class InsertBatcher implements AutoCloseable {
         origins.clear();
     }
 
-    private static void requireTableColumns(TableSchema table, List<String> columns) {
-        for (String column : columns) {
-            if (!table.columns.contains(column)) {
-                throw new LoadException("Table " + table.name + " has no column " + column);
-            }
-        }
-    }
-
-    private void requireColumnCount(Object[] values) {
-        if (values.length != columnCount) {
-            throw new IllegalArgumentException("expected " + columnCount + " values, got " + values.length);
-        }
+    private static void checkInsertBatcher(Connection connection, TableSchema table, List<String> columns,
+                                           TableStats stats) {
+        Preconditions.checkNotNull(connection, "InsertBatcher: connection must not be null");
+        Preconditions.checkNotNull(table, "InsertBatcher: table must not be null");
+        Preconditions.checkNotNull(columns, "InsertBatcher: columns must not be null");
+        Preconditions.checkNotNull(stats, "InsertBatcher: stats must not be null");
+        Preconditions.checkArgument(table.columns.containsAll(columns),
+                "InsertBatcher: columns must all be in the table");
     }
 
     private void executeBatchOrRetryRowByRow(Statement savepoint) throws SQLException {
