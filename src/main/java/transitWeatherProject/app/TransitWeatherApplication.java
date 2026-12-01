@@ -1,0 +1,139 @@
+package transitWeatherProject.app;
+
+import com.google.common.base.Preconditions;
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.List;
+import transitWeatherProject.csv.exceptions.DuplicateCsvColumnException;
+import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
+import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
+import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
+import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
+import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
+import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
+import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
+import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
+import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
+import transitWeatherProject.logic.LoadLogic;
+import transitWeatherProject.logic.QueryLogic;
+import transitWeatherProject.logic.domain.Load;
+import transitWeatherProject.logic.domain.PreparedQuery;
+import transitWeatherProject.logic.domain.QueryEntry;
+import transitWeatherProject.logic.domain.QueryResult;
+import transitWeatherProject.logic.exceptions.ValueNotADateException;
+import transitWeatherProject.logic.exceptions.ValueNotADecimalNumberException;
+import transitWeatherProject.logic.exceptions.ValueNotATimeException;
+import transitWeatherProject.logic.exceptions.ValueNotAWholeNumberException;
+import transitWeatherProject.schema.exceptions.ForeignKeyCycleException;
+import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
+
+public final class TransitWeatherApplication implements Application {
+
+    private final QueryLogic queries;
+    private final LoadLogic loads;
+
+    public TransitWeatherApplication(QueryLogic queries, LoadLogic loads) {
+        checkTransitWeatherApplication(queries, loads);
+        this.queries = queries;
+        this.loads = loads;
+    }
+
+    @Override
+    public List<QueryEntry> predefinedQueries() {
+        return queries.predefinedQueries();
+    }
+
+    @Override
+    public List<QueryEntry> browseQueries() {
+        return queries.browseQueries();
+    }
+
+    @Override
+    public PreparedQuery open(QueryEntry entry) throws SQLException {
+        Preconditions.checkNotNull(entry, "TransitWeatherApplication.open: entry must not be null");
+        return queries.prepare(entry.id());
+    }
+
+    /**
+     * @throws ValueNotADateException if the parameter is a date and the input isn't one
+     * @throws ValueNotATimeException if the parameter is a time and the input isn't one
+     * @throws ValueNotAWholeNumberException if the parameter is an integer and the input isn't one
+     * @throws ValueNotADecimalNumberException if the parameter is a decimal and the input isn't a number
+     */
+    @Override
+    public PreparedQuery enter(PreparedQuery query, int parameter, String input)
+            throws ValueNotADateException, ValueNotATimeException, ValueNotAWholeNumberException,
+            ValueNotADecimalNumberException {
+        Preconditions.checkNotNull(query, "TransitWeatherApplication.enter: query must not be null");
+        Preconditions.checkElementIndex(parameter, query.parameters().size(),
+                "TransitWeatherApplication.enter: parameter");
+        Preconditions.checkNotNull(input, "TransitWeatherApplication.enter: input must not be null");
+        return queries.withInput(query, parameter, input);
+    }
+
+    @Override
+    public QueryResult run(PreparedQuery query) throws SQLException {
+        Preconditions.checkNotNull(query, "TransitWeatherApplication.run: query must not be null");
+        return queries.run(query);
+    }
+
+    @Override
+    public void deleteAllData() throws SQLException, IOException {
+        loads.recreateTables();
+    }
+
+    /**
+     * @throws ForeignKeyToMissingTableException if a foreign key references a table the database doesn't have
+     * @throws ForeignKeyCycleException if the foreign keys form a cycle
+     * @throws MissingDbDirectoryException if the data directory has no db folder
+     * @throws SingleFileAndMonthlyShardsException if a table has both a single file and monthly shards
+     */
+    @Override
+    public Load startRepopulate()
+            throws SQLException, IOException, ForeignKeyToMissingTableException, ForeignKeyCycleException,
+            MissingDbDirectoryException, SingleFileAndMonthlyShardsException {
+        loads.recreateTables();
+        return loads.planLoad();
+    }
+
+    /**
+     * @throws ForeignKeyToMissingTableException if a foreign key references a table the database doesn't have
+     * @throws ForeignKeyCycleException if the foreign keys form a cycle
+     * @throws MissingDbDirectoryException if the data directory has no db folder
+     * @throws SingleFileAndMonthlyShardsException if a table has both a single file and monthly shards
+     */
+    @Override
+    public Load startAddingData()
+            throws SQLException, IOException, ForeignKeyToMissingTableException, ForeignKeyCycleException,
+            MissingDbDirectoryException, SingleFileAndMonthlyShardsException {
+        if (!loads.hasTables()) {
+            loads.recreateTables();
+        }
+        return loads.planLoad();
+    }
+
+    /**
+     * @throws MissingCsvHeaderException if a file has no header row
+     * @throws DuplicateCsvColumnException if a file's header names a column twice
+     * @throws UnterminatedQuotedFieldException if a file ends inside a quoted field
+     * @throws RowWiderThanHeaderException if a row has more fields than its header
+     * @throws RowNarrowerThanHeaderException if a row has fewer fields than its header
+     * @throws UnknownCsvColumnException if a file has a column its table doesn't have
+     * @throws MissingRequiredCsvColumnException if a file lacks a column its table requires
+     * @throws TableWithoutPrimaryKeyException if a table with files has no primary key
+     */
+    @Override
+    public Load runNextStep(Load load)
+            throws SQLException, IOException, MissingCsvHeaderException, DuplicateCsvColumnException,
+            UnterminatedQuotedFieldException, RowWiderThanHeaderException, RowNarrowerThanHeaderException,
+            UnknownCsvColumnException, MissingRequiredCsvColumnException, TableWithoutPrimaryKeyException {
+        Preconditions.checkNotNull(load, "TransitWeatherApplication.runNextStep: load must not be null");
+        Preconditions.checkArgument(!load.finished(), "TransitWeatherApplication.runNextStep: load must not be finished");
+        return loads.runNextStep(load);
+    }
+
+    private static void checkTransitWeatherApplication(QueryLogic queries, LoadLogic loads) {
+        Preconditions.checkNotNull(queries, "TransitWeatherApplication: queries must not be null");
+        Preconditions.checkNotNull(loads, "TransitWeatherApplication: loads must not be null");
+    }
+}
