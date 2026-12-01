@@ -5,8 +5,9 @@ import java.io.PrintStream;
 import java.util.Collection;
 import java.util.Map;
 import java.util.function.Function;
-import transitWeatherProject.loader.ReasonTally;
-import transitWeatherProject.loader.TableStats;
+import transitWeatherProject.logic.domain.LoadReport;
+import transitWeatherProject.logic.domain.ReasonTally;
+import transitWeatherProject.logic.domain.TableStats;
 
 final class LoadSummaryPrinter {
 
@@ -17,9 +18,9 @@ final class LoadSummaryPrinter {
         this.out = out;
     }
 
-    void print(Map<String, TableStats> stats) {
-        Preconditions.checkNotNull(stats, "LoadSummaryPrinter.print: stats must not be null");
-        Collection<TableStats> tables = stats.values();
+    void print(LoadReport report) {
+        Preconditions.checkNotNull(report, "LoadSummaryPrinter.print: report must not be null");
+        Collection<TableStats> tables = report.tables();
         out.println();
         printTotals(tables);
         printReasons(tables, TableStats::rejected, "Rejected %s rows:");

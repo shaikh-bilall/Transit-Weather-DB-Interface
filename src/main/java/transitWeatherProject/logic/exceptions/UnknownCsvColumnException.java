@@ -1,4 +1,4 @@
-package transitWeatherProject.loader.exceptions;
+package transitWeatherProject.logic.exceptions;
 
 /**
  * Thrown when a table's CSV file has a column the table doesn't have.

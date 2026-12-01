@@ -1,4 +1,4 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.logic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -6,30 +6,37 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import transitWeatherProject.datafiles.TableFiles;
-import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
-import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
+import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
+import transitWeatherProject.logic.domain.ForeignKeyCleanupStep;
+import transitWeatherProject.logic.domain.IndexStep;
+import transitWeatherProject.logic.domain.Load;
+import transitWeatherProject.logic.domain.LoadStep;
+import transitWeatherProject.logic.domain.LoadTableStep;
+import transitWeatherProject.logic.domain.TableStats;
+import transitWeatherProject.logic.exceptions.ForeignKeyToMissingTableException;
+import transitWeatherProject.logic.exceptions.MissingRequiredCsvColumnException;
+import transitWeatherProject.logic.exceptions.TableWithoutPrimaryKeyException;
+import transitWeatherProject.logic.exceptions.UnknownCsvColumnException;
 import transitWeatherProject.persistence.Persistence;
 import transitWeatherProject.persistence.sqlite.SqliteDatabase;
-import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
 
 /** Loads small, schema-shaped data/db/ fixtures into a fresh SQLite file. */
-class DatabaseLoaderTest {
+class LoadLogicTest {
 
     @TempDir
     Path dataDir;
@@ -86,11 +93,18 @@ class DatabaseLoaderTest {
                 "2,Wheelchair User Pass-Up,2023-09-01,07:59:59,07:00:00,-97.2,49.8,,,");
     }
 
-    private DatabaseLoader load(int batchSize) throws Exception {
-        DatabaseLoader loader = new DatabaseLoader(batchSize,
-                new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
-        loader.load(new TableFiles(dataDir));
-        return loader;
+    private Map<String, TableStats> load(int batchSize) throws Exception {
+        LoadLogic loads = new TransitWeatherLoadLogic(dataDir, batchSize);
+        loads.checkDataFolder();
+        Load load = loads.planLoad();
+        while (!load.finished()) {
+            load = loads.runNextStep(load);
+        }
+        Map<String, TableStats> stats = new LinkedHashMap<>();
+        for (TableStats ts : load.report().tables()) {
+            stats.put(ts.table, ts);
+        }
+        return stats;
     }
 
     private long count(String sql) throws Exception {
@@ -108,7 +122,7 @@ class DatabaseLoaderTest {
 
     @Test
     void loadsEveryTableWithoutRejectionsOrForeignKeyViolations() throws Exception {
-        Map<String, TableStats> stats = load(50_000).stats();
+        Map<String, TableStats> stats = load(50_000);
 
         assertEquals(2, count("SELECT COUNT(*) FROM TimeAndWeather"));
         assertEquals(1, count("SELECT COUNT(*) FROM Neighborhood"));
@@ -146,7 +160,7 @@ class DatabaseLoaderTest {
     @Test
     void reloadingTheSameFilesInsertsNothing() throws Exception {
         load(50_000);
-        Map<String, TableStats> second = load(50_000).stats();
+        Map<String, TableStats> second = load(50_000);
         for (TableStats ts : second.values()) {
             assertEquals(0, ts.inserted, ts.table);
             assertEquals(ts.rowsRead, ts.skippedExisting, ts.table);
@@ -164,7 +178,7 @@ class DatabaseLoaderTest {
                 "RouteNumber,RouteDestination,StopNumber,Date,Time,ScheduledTime,Deviation",
                 "BLUE,Downtown,10001,2023-10-02,09:00:00,09:10:00,-30");
 
-        TableStats performance = load(50_000).stats().get("Performance");
+        TableStats performance = load(50_000).get("Performance");
         assertEquals(1, performance.inserted);
         assertEquals(3, performance.skippedExisting);
         assertEquals(4, count("SELECT COUNT(*) FROM Performance"));
@@ -185,7 +199,7 @@ class DatabaseLoaderTest {
                 "1,Full Bus Pass-Up,2023-09-01,08:15:00,08:00:00,-97.1,49.9,BLUE,,Central");  // route without destination
 
         // Batch size 2 spreads the bad rows over several batches, including a failing first batch.
-        Map<String, TableStats> stats = load(2).stats();
+        Map<String, TableStats> stats = load(2);
 
         TableStats performance = stats.get("Performance");
         assertEquals(2, performance.inserted);
@@ -216,7 +230,7 @@ class DatabaseLoaderTest {
                 "00100,Main at Broadway (renamed),49.9,-97.1,Central",
                 "10001,Osborne at Mulvey,49.87,-97.14,Central");
 
-        Map<String, TableStats> stats = load(50_000).stats();
+        Map<String, TableStats> stats = load(50_000);
 
         TableStats weather = stats.get("TimeAndWeather");
         assertEquals(0, weather.inserted);
@@ -237,7 +251,7 @@ class DatabaseLoaderTest {
                 "00100,First,49.9,-97.1,Central",
                 "10001,Osborne at Mulvey,49.87,-97.14,Central",
                 "00100,Last,49.9,-97.1,Central");
-        TableStats stops = load(2).stats().get("BusStop");
+        TableStats stops = load(2).get("BusStop");
         assertEquals(2, stops.inserted);
         assertEquals(1, stops.skippedExisting);
         assertEquals("First", text("SELECT StopName FROM BusStop WHERE StopNumber = '00100'"));
@@ -250,7 +264,7 @@ class DatabaseLoaderTest {
                 "Name,NeighborhoodID,Polygon",
                 "Central,1,\"POLYGON ((0 0, 1 0, 1 1, 0 0))\"",
                 "Downtown,1,\"POLYGON ((0 0, 2 0, 2 2, 0 0))\"");
-        TableStats neighborhoods = load(50_000).stats().get("Neighborhood");
+        TableStats neighborhoods = load(50_000).get("Neighborhood");
         assertEquals(1, neighborhoods.inserted);
         assertEquals(0, neighborhoods.skippedExisting);
         assertEquals(1L, neighborhoods.rejected().byReason().get("UNIQUE constraint failed: Neighborhood.NeighborhoodID"));
@@ -263,7 +277,7 @@ class DatabaseLoaderTest {
         file("PassUp-2023-09.csv",
                 "PassUpID,PassUpType,Date,PassUpTime,Time,Longitude,Latitude,RouteNumber,RouteDestination,NeighborhoodName",
                 "1,Full Bus Pass-Up,2023-09-01,08:15:00,08:00:00,-97.1,49.9,BLUE,Nowhere,Central");
-        TableStats passUp = load(50_000).stats().get("PassUp");
+        TableStats passUp = load(50_000).get("PassUp");
         assertEquals(1, passUp.skippedExisting);
         assertEquals(0, passUp.rejected().total());
         assertEquals("Downtown", text("SELECT RouteDestination FROM PassUp WHERE PassUpID = 1"));
@@ -279,7 +293,7 @@ class DatabaseLoaderTest {
         file("PassUp-2023-09.csv",
                 "PassUpID,PassUpType,Date,PassUpTime,Time,Longitude,Latitude,RouteNumber,RouteDestination,NeighborhoodName",
                 ",Full Bus Pass-Up,2023-09-01,08:15:00,08:00:00,-97.1,49.9,BLUE,Downtown,Central");
-        Map<String, TableStats> stats = load(50_000).stats();
+        Map<String, TableStats> stats = load(50_000);
         assertEquals(1L, stats.get("BusStop").rejected().byReason().get("NULL primary key: BusStop.StopNumber"));
         assertEquals(1L, stats.get("PassUp").rejected().byReason().get("NULL primary key: PassUp.PassUpID"));
         assertEquals(2, count("SELECT COUNT(*) FROM BusStop"));
@@ -301,7 +315,7 @@ class DatabaseLoaderTest {
             st.execute("PRAGMA foreign_keys = ON");
         }
 
-        Map<String, TableStats> stats = load(50_000).stats();
+        Map<String, TableStats> stats = load(50_000);
 
         assertEquals(1L, stats.get("BusStop").removed().byReason()
                 .get("FOREIGN KEY BusStop[NeighborhoodName] -> Neighborhood"));
@@ -351,7 +365,7 @@ class DatabaseLoaderTest {
         for (String name : new String[] {"PassUp-2023-09.csv", "Performance-2023-09.csv"}) {
             Files.delete(db.resolve(name));
         }
-        Map<String, TableStats> stats = load(50_000).stats();
+        Map<String, TableStats> stats = load(50_000);
         assertEquals(0, stats.get("Performance").filesRead);
         assertEquals(0, count("SELECT COUNT(*) FROM Performance"));
         assertEquals(2, count("SELECT COUNT(*) FROM StoppedAt"));
@@ -362,8 +376,7 @@ class DatabaseLoaderTest {
     void requiresTheSchemaToExist(@TempDir Path other) throws Exception {
         try (SqliteDatabase empty = SqliteDatabase.open(other.resolve("empty.db"))) {
             Persistence.use(empty);
-            DatabaseLoader loader = new DatabaseLoader(10, new PrintStream(new ByteArrayOutputStream()));
-            assertThrows(IllegalStateException.class, () -> loader.load(new TableFiles(dataDir)));
+            assertThrows(IllegalStateException.class, () -> new TransitWeatherLoadLogic(dataDir, 10).planLoad());
         }
     }
 
@@ -373,5 +386,37 @@ class DatabaseLoaderTest {
             st.execute("CREATE TABLE Orphan (Id INTEGER PRIMARY KEY, Missing TEXT REFERENCES NoSuchTable (Name))");
         }
         assertThrows(ForeignKeyToMissingTableException.class, () -> load(50_000));
+    }
+
+    @Test
+    void plansEachTableParentsFirstThenTheKeyCheckThenIndexes() throws Exception {
+        List<LoadStep> steps = new TransitWeatherLoadLogic(dataDir, 10).planLoad().remaining();
+        List<String> seen = new ArrayList<>();
+        for (LoadStep step : steps.subList(0, steps.size() - 2)) {
+            LoadTableStep table = (LoadTableStep) step;
+            for (String parent : table.table().references) {
+                assertTrue(seen.contains(parent), table.table().name + " is ordered before its parent " + parent);
+            }
+            seen.add(table.table().name);
+        }
+        assertEquals(8, seen.size());
+        assertTrue(steps.get(steps.size() - 2) instanceof ForeignKeyCleanupStep);
+        assertTrue(steps.get(steps.size() - 1) instanceof IndexStep);
+    }
+
+    @Test
+    void aTableWithFilesButNoPrimaryKeyIsReportedBeforeAnythingIsWritten() throws Exception {
+        try (Statement st = connection.createStatement()) {
+            st.execute("CREATE TABLE NoKey (A TEXT)");
+        }
+        file("NoKey.csv", "A", "x");
+        assertThrows(TableWithoutPrimaryKeyException.class, () -> new TransitWeatherLoadLogic(dataDir, 10).planLoad());
+        assertEquals(0, count("SELECT COUNT(*) FROM BusRoute"));
+    }
+
+    @Test
+    void aMissingDataFolderIsReported(@TempDir Path empty) {
+        assertThrows(MissingDbDirectoryException.class, () -> new TransitWeatherLoadLogic(empty, 10).checkDataFolder());
+        assertThrows(MissingDbDirectoryException.class, () -> new TransitWeatherLoadLogic(empty, 10).planLoad());
     }
 }

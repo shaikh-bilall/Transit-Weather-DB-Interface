@@ -1,4 +1,4 @@
-package transitWeatherProject.schema.exceptions;
+package transitWeatherProject.logic.exceptions;
 
 /**
  * Thrown when the database's foreign keys form a cycle, so no table can be loaded first.

@@ -2,7 +2,6 @@ package transitWeatherProject.logic.domain;
 
 import com.google.common.base.Preconditions;
 import java.util.List;
-import transitWeatherProject.loader.TableStats;
 
 public record LoadReport(List<TableStats> tables) {
 

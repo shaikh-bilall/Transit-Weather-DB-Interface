@@ -1,4 +1,4 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.logic;
 
 import com.google.common.base.Preconditions;
 import java.util.List;

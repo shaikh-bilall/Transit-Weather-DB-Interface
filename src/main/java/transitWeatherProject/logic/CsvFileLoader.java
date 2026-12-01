@@ -1,4 +1,4 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.logic;
 
 import com.google.common.base.Preconditions;
 import java.io.IOException;
@@ -11,10 +11,11 @@ import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
 import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
 import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
 import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
-import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
-import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
 import transitWeatherProject.logic.domain.InsertBatch;
 import transitWeatherProject.logic.domain.TableSchema;
+import transitWeatherProject.logic.domain.TableStats;
+import transitWeatherProject.logic.exceptions.MissingRequiredCsvColumnException;
+import transitWeatherProject.logic.exceptions.UnknownCsvColumnException;
 
 final class CsvFileLoader {
 

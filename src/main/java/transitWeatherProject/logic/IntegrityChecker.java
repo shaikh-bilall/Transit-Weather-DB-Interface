@@ -1,4 +1,4 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.logic;
 
 import com.google.common.base.Preconditions;
 import java.sql.SQLException;
@@ -8,6 +8,7 @@ import java.util.Map;
 import transitWeatherProject.logic.domain.ForeignKey;
 import transitWeatherProject.logic.domain.RemovedRows;
 import transitWeatherProject.logic.domain.TableSchema;
+import transitWeatherProject.logic.domain.TableStats;
 import transitWeatherProject.persistence.RowStore;
 
 /**

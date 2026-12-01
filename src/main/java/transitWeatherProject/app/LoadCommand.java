@@ -9,18 +9,23 @@ import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
 import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
 import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
 import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
-import transitWeatherProject.datafiles.TableFiles;
 import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
 import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
-import transitWeatherProject.loader.DatabaseLoader;
-import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
-import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
-import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
+import transitWeatherProject.logic.LoadLogic;
+import transitWeatherProject.logic.TransitWeatherLoadLogic;
+import transitWeatherProject.logic.domain.ForeignKeyCleanupStep;
+import transitWeatherProject.logic.domain.IndexStep;
+import transitWeatherProject.logic.domain.Load;
+import transitWeatherProject.logic.domain.LoadStep;
+import transitWeatherProject.logic.domain.LoadTableStep;
+import transitWeatherProject.logic.exceptions.ForeignKeyCycleException;
+import transitWeatherProject.logic.exceptions.ForeignKeyToMissingTableException;
+import transitWeatherProject.logic.exceptions.MissingRequiredCsvColumnException;
+import transitWeatherProject.logic.exceptions.TableWithoutPrimaryKeyException;
+import transitWeatherProject.logic.exceptions.UnknownCsvColumnException;
 import transitWeatherProject.persistence.Database;
 import transitWeatherProject.persistence.Persistence;
 import transitWeatherProject.persistence.sqlite.SqliteDatabase;
-import transitWeatherProject.schema.exceptions.ForeignKeyCycleException;
-import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
 
 final class LoadCommand {
 
@@ -38,24 +43,37 @@ final class LoadCommand {
             RowNarrowerThanHeaderException, UnknownCsvColumnException, MissingRequiredCsvColumnException,
             TableWithoutPrimaryKeyException {
         Preconditions.checkNotNull(options, "LoadCommand.run: options must not be null");
-        TableFiles files = new TableFiles(options.dataDir());
+        LoadLogic loads = new TransitWeatherLoadLogic(options.dataDir(), options.batchSize());
+        loads.checkDataFolder();
         try (Database database = SqliteDatabase.open(options.database())) {
             Persistence.use(database);
-            prepareSchema(database, options);
-            DatabaseLoader loader = new DatabaseLoader(options.batchSize(), out);
-            loader.load(files);
-            new LoadSummaryPrinter(out).print(loader.stats());
+            prepareSchema(loads, options);
+            Load load = loads.planLoad();
+            while (!load.finished()) {
+                out.println(describe(load.nextStep()));
+                load = loads.runNextStep(load);
+            }
+            new LoadSummaryPrinter(out).print(load.report());
         }
     }
 
-    private void prepareSchema(Database database, LoaderOptions options) throws SQLException, IOException {
+    private void prepareSchema(LoadLogic loads, LoaderOptions options) throws SQLException, IOException {
         String file = options.database().toAbsolutePath().toString();
-        boolean empty = database.catalogue().tables().isEmpty();
+        boolean empty = !loads.hasTables();
         if (options.reset() || empty) {
             out.println((empty ? "Creating schema in " : "Resetting ") + file);
-            database.schema().recreateTables();
+            loads.recreateTables();
         } else {
             out.println("Adding to existing " + file);
         }
+    }
+
+    private static String describe(LoadStep step) {
+        return switch (step) {
+            case LoadTableStep table -> String.format("Loading %s (%d files)...", table.table().name,
+                    table.files().size());
+            case ForeignKeyCleanupStep _ -> "Checking foreign keys...";
+            case IndexStep _ -> "Building indexes...";
+        };
     }
 }

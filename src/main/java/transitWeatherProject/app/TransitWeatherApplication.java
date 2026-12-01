@@ -11,23 +11,23 @@ import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
 import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
 import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
 import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
-import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
-import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
-import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
 import transitWeatherProject.logic.LoadLogic;
 import transitWeatherProject.logic.QueryLogic;
 import transitWeatherProject.logic.domain.Load;
 import transitWeatherProject.logic.domain.PreparedQuery;
 import transitWeatherProject.logic.domain.QueryEntry;
 import transitWeatherProject.logic.domain.QueryResult;
+import transitWeatherProject.logic.exceptions.ForeignKeyCycleException;
+import transitWeatherProject.logic.exceptions.ForeignKeyToMissingTableException;
+import transitWeatherProject.logic.exceptions.MissingRequiredCsvColumnException;
+import transitWeatherProject.logic.exceptions.TableWithoutPrimaryKeyException;
+import transitWeatherProject.logic.exceptions.UnknownCsvColumnException;
 import transitWeatherProject.logic.exceptions.ValueAboveMaximumException;
 import transitWeatherProject.logic.exceptions.ValueBelowMinimumException;
 import transitWeatherProject.logic.exceptions.ValueNotADateException;
 import transitWeatherProject.logic.exceptions.ValueNotADecimalNumberException;
 import transitWeatherProject.logic.exceptions.ValueNotATimeException;
 import transitWeatherProject.logic.exceptions.ValueNotAWholeNumberException;
-import transitWeatherProject.schema.exceptions.ForeignKeyCycleException;
-import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
 
 public final class TransitWeatherApplication implements Application {
 

@@ -23,7 +23,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import transitWeatherProject.logic.domain.TableSchema;
-import transitWeatherProject.schema.DependencyOrder;
 
 /** Checks the SQLite schema itself, as the schema store creates it. */
 class SqliteSchemaTest {
@@ -59,18 +58,6 @@ class SqliteSchemaTest {
         }
         assertEquals(List.of("BusRoute", "BusStop", "CategoryLookUp", "Neighborhood", "PassUp",
                 "Performance", "StoppedAt", "TimeAndWeather"), names.stream().sorted().toList());
-    }
-
-    @Test
-    void ordersTablesParentsFirst() throws Exception {
-        List<TableSchema> tables = DependencyOrder.parentsFirst(tables());
-        List<String> seen = new ArrayList<>();
-        for (TableSchema table : tables) {
-            for (String parent : table.references) {
-                assertTrue(seen.contains(parent), table.name + " is ordered before its parent " + parent);
-            }
-            seen.add(table.name);
-        }
     }
 
     @Test

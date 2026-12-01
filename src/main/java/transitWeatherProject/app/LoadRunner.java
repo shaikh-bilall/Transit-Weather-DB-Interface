@@ -11,11 +11,11 @@ import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
 import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
 import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
 import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
-import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
-import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
-import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
-import transitWeatherProject.schema.exceptions.ForeignKeyCycleException;
-import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
+import transitWeatherProject.logic.exceptions.ForeignKeyCycleException;
+import transitWeatherProject.logic.exceptions.ForeignKeyToMissingTableException;
+import transitWeatherProject.logic.exceptions.MissingRequiredCsvColumnException;
+import transitWeatherProject.logic.exceptions.TableWithoutPrimaryKeyException;
+import transitWeatherProject.logic.exceptions.UnknownCsvColumnException;
 
 /**
  * Runs the load, telling the person what went wrong if their data or database stops it.

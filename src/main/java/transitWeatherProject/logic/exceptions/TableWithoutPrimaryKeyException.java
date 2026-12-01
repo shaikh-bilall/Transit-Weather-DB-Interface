@@ -1,4 +1,4 @@
-package transitWeatherProject.loader.exceptions;
+package transitWeatherProject.logic.exceptions;
 
 /**
  * Thrown when a table to load into has no primary key to match existing rows on.

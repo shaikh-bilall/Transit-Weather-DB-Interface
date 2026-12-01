@@ -1,4 +1,4 @@
-package transitWeatherProject.schema.exceptions;
+package transitWeatherProject.logic.exceptions;
 
 /**
  * Thrown when a foreign key references a table the database doesn't have.

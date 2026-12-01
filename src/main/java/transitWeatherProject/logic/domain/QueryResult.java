@@ -5,9 +5,12 @@ import java.util.List;
 
 /**
  * The first rows of a query's result, ready to show. {@code moreRows} says the
- * query had rows beyond the limit.
+ * query had rows beyond the limit. A missing value is shown the same way in every
+ * query.
  */
 public record QueryResult(List<String> columns, List<List<String>> rows, boolean moreRows) {
+
+    public static final String NULL = "NULL";
 
     public QueryResult {
         checkQueryResult(columns, rows);

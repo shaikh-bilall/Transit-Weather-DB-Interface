@@ -1,4 +1,4 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.logic.domain;
 
 import com.google.common.base.Preconditions;
 import java.util.ArrayList;
@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import transitWeatherProject.logic.domain.RemovedRows;
 
 /**
  * Row counts grouped by reason, with a few sample locations for each reason.
@@ -18,11 +17,11 @@ public final class ReasonTally {
     private final Map<String, Long> counts = new LinkedHashMap<>();
     private final Map<String, List<String>> samples = new LinkedHashMap<>();
 
-    void add(String reason, String sample) {
+    public void add(String reason, String sample) {
         add(reason, 1, List.of(sample));
     }
 
-    void add(String reason, long count, List<String> newSamples) {
+    public void add(String reason, long count, List<String> newSamples) {
         Preconditions.checkNotNull(reason, "ReasonTally.add: reason must not be null");
         Preconditions.checkNotNull(newSamples, "ReasonTally.add: newSamples must not be null");
         counts.merge(reason, count, Long::sum);
