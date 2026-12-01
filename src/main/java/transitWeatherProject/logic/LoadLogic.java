@@ -26,6 +26,11 @@ import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException
  */
 public interface LoadLogic {
 
+    /**
+     * @throws MissingDbDirectoryException if the data directory has no db folder
+     */
+    void checkDataFolder() throws MissingDbDirectoryException;
+
     boolean hasTables() throws SQLException;
 
     void recreateTables() throws SQLException, IOException;

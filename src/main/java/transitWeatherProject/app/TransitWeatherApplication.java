@@ -97,6 +97,7 @@ public final class TransitWeatherApplication implements Application {
     public Load startRepopulate()
             throws SQLException, IOException, ForeignKeyToMissingTableException, ForeignKeyCycleException,
             MissingDbDirectoryException, SingleFileAndMonthlyShardsException, TableWithoutPrimaryKeyException {
+        loads.checkDataFolder();
         loads.recreateTables();
         return loads.planLoad();
     }
@@ -112,6 +113,7 @@ public final class TransitWeatherApplication implements Application {
     public Load startAddingData()
             throws SQLException, IOException, ForeignKeyToMissingTableException, ForeignKeyCycleException,
             MissingDbDirectoryException, SingleFileAndMonthlyShardsException, TableWithoutPrimaryKeyException {
+        loads.checkDataFolder();
         if (!loads.hasTables()) {
             loads.recreateTables();
         }
