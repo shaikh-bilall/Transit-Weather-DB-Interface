@@ -1,0 +1,150 @@
+package transitWeatherProject.logic;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.sql.Statement;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import transitWeatherProject.logic.domain.ParameterType;
+import transitWeatherProject.logic.domain.PreparedQuery;
+import transitWeatherProject.logic.domain.QueryEntry;
+import transitWeatherProject.logic.domain.QueryResult;
+import transitWeatherProject.persistence.Persistence;
+import transitWeatherProject.persistence.sqlite.SqliteDatabase;
+
+/** Runs every query the menus offer against a small SQLite database. */
+class CatalogueQueriesTest {
+
+    private static final Map<String, String> FILTER_VALUES = Map.of(
+            "RouteNumber", "11",
+            "RouteDestination", "Downtown",
+            "StopNumber", "10001",
+            "Neighborhood", "Central",
+            "Category", "Peak",
+            "PassUpType", "Full Bus Pass-Up");
+
+    @TempDir
+    Path dir;
+    SqliteDatabase database;
+    QueryLogic queries;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        database = SqliteDatabase.open(dir.resolve("test.db"));
+        Persistence.use(database);
+        database.schema().recreateTables();
+        try (Statement st = database.connection().createStatement()) {
+            st.execute("INSERT INTO TimeAndWeather (Date, Time, Temperature, SnowOnGround, Precipitation) VALUES"
+                    + " ('2022-12-01', '08:00:00', -10.0, 4.0, 0.0),"
+                    + " ('2022-12-01', '19:00:00', -12.0, 4.0, 1.2),"
+                    + " ('2023-01-10', '08:00:00', -20.0, 0.0, 0.0),"
+                    + " ('2023-01-10', '09:00:00', -19.0, NULL, NULL)");
+            st.execute("INSERT INTO Neighborhood VALUES ('Central', 1, 'POLYGON EMPTY'), ('Quiet', 2, 'POLYGON EMPTY')");
+            st.execute("INSERT INTO BusStop VALUES ('10001', 'Main at First', 49.9, -97.1, 'Central'),"
+                    + " ('10002', 'Main at Second', 49.91, -97.1, 'Quiet')");
+            st.execute("INSERT INTO BusRoute VALUES ('11', 'Downtown'), ('11', 'Polo Park')");
+            st.execute("INSERT INTO StoppedAt VALUES ('11', 'Downtown', '10001'), ('11', 'Polo Park', '10002')");
+            st.execute("INSERT INTO Performance VALUES"
+                    + " ('11', 'Downtown', '10001', '2022-12-01', '08:00:00', '08:10:00', -120),"
+                    + " ('11', 'Downtown', '10001', '2022-12-01', '19:00:00', '19:05:00', 30),"
+                    + " ('11', 'Downtown', '10001', '2023-01-10', '08:00:00', '08:10:00', -60),"
+                    + " ('11', 'Downtown', '10001', '2023-01-10', '09:00:00', '09:10:00', 0)");
+            st.execute("INSERT INTO PassUp VALUES"
+                    + " (1, 'Full Bus Pass-Up', '2022-12-01', '08:15:00', '08:00:00', -97.1, 49.9, '11', 'Downtown', 'Central'),"
+                    + " (2, 'Full Bus Pass-Up', '2023-01-10', '08:30:00', '08:00:00', -97.2, 49.8, NULL, NULL, NULL)");
+        }
+        queries = new TransitWeatherQueryLogic(25);
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        database.close();
+    }
+
+    private List<QueryEntry> everyQuery() throws Exception {
+        List<QueryEntry> entries = new ArrayList<>(queries.predefinedQueries());
+        entries.addAll(queries.browseQueries());
+        return entries;
+    }
+
+    @Test
+    void theMenusListEveryStage5QueryAndEveryTable() throws Exception {
+        assertEquals(25, queries.predefinedQueries().size());
+        assertEquals(List.of("BrowseCategoryLookUp", "BrowseNeighborhood", "BrowseBusRoute", "BrowseBusStop",
+                "BrowseStoppedAt", "BrowseTimeAndWeather", "BrowsePerformance", "BrowsePassUp"),
+                queries.browseQueries().stream().map(QueryEntry::id).toList());
+    }
+
+    @Test
+    void everyQueryRunsWithItsDefaults() throws Exception {
+        for (QueryEntry entry : everyQuery()) {
+            QueryResult result = queries.run(queries.prepare(entry.id()));
+            assertFalse(result.columns().isEmpty(), entry.id());
+        }
+    }
+
+    @Test
+    void everyQueryRunsWithEveryFilterSet() throws Exception {
+        for (QueryEntry entry : everyQuery()) {
+            PreparedQuery query = queries.prepare(entry.id());
+            for (int i = 0; i < query.parameters().size(); i++) {
+                String value = FILTER_VALUES.get(query.parameters().get(i).name());
+                if (value != null) {
+                    query = queries.withInput(query, i, value);
+                }
+            }
+            queries.run(query);
+        }
+    }
+
+    @Test
+    void rangeParametersDefaultToTheDataAndSettingsToTheirFixedValue() throws Exception {
+        PreparedQuery bands = queries.prepare("Q10");
+        assertEquals(List.of(new BigDecimal("3.0"), new BigDecimal("3.0"), LocalDate.of(2022, 12, 1),
+                LocalDate.of(2023, 1, 10)), bands.values().subList(0, 4));
+        assertEquals(ParameterType.INTEGER, queries.prepare("Q23").parameters().getFirst().type());
+        assertEquals(5L, queries.prepare("Q23").values().getFirst());
+    }
+
+    @Test
+    void groupsWithoutDataAreMarkedRatherThanDropped() throws Exception {
+        QueryResult neighbourhoods = queries.run(queries.prepare("Q04"));
+        assertEquals(List.of("Central", "4", "2", "50.0", "52.5", "Has performance data"),
+                neighbourhoods.rows().get(0));
+        assertEquals(List.of("Quiet", "0", "0", QueryResult.NULL, QueryResult.NULL,
+                "No performance data"), neighbourhoods.rows().get(1));
+
+        QueryResult passUps = queries.run(queries.prepare("Q11"));
+        assertEquals(List.of(List.of("Central", "1"), List.of("Unassigned", "1"), List.of("Quiet", "0")),
+                passUps.rows());
+    }
+
+    @Test
+    void semestersSplitTheAcademicYear() throws Exception {
+        QueryResult result = queries.run(queries.prepare("Q12"));
+        assertEquals(List.of("AcademicYearStart", "Semester", "TotalObservations", "LateObservations",
+                "LatePercentage", "AvgAbsDeviation", "AvgLateness"), result.columns());
+        assertEquals(List.of("2022", "Fall", "2", "1", "50.0", "75.0", "120.0"), result.rows().get(0));
+        assertEquals(List.of("2022", "Winter", "2", "1", "50.0", "30.0", "60.0"), result.rows().get(1));
+    }
+
+    @Test
+    void aFilterNarrowsTheRows() throws Exception {
+        PreparedQuery stops = queries.prepare("Q07");
+        assertEquals(2, queries.run(stops).rows().size());
+        QueryResult central = queries.run(queries.withInput(stops, 3, "Central"));
+        assertEquals(1, central.rows().size());
+        assertEquals("10001", central.rows().getFirst().get(2));
+        assertTrue(queries.run(queries.withInput(stops, 0, "99")).rows().isEmpty());
+    }
+}

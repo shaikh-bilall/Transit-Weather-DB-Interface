@@ -26,8 +26,9 @@ import transitWeatherProject.utils.ClasspathResources;
  * Route.type=TEXT
  * </pre>
  *
- * <p>A number may also have a minimum and a maximum. Each menu lists its queries'
- * ids, one per line, in the order they're shown.
+ * <p>A number may also have a minimum and a maximum, and a fixed default such as
+ * {@code Cutoff.default=3.0}. Each menu lists its queries' ids, one per line, in the
+ * order they're shown.
  */
 public final class QueryDefinitions {
 
@@ -91,12 +92,16 @@ public final class QueryDefinitions {
             return Optional.empty();
         }
         String[] aggregateAndColumn = source.strip().split("\\s+");
+        if (aggregateAndColumn.length == 1) {
+            return Optional.of(new DefaultSource.Fixed(aggregateAndColumn[0]));
+        }
         Preconditions.checkArgument(aggregateAndColumn.length == 2,
-                "QueryDefinitions.read: a default must be MIN or MAX followed by Table.Column");
+                "QueryDefinitions.read: a default must be a value, or MIN or MAX followed by Table.Column");
         String[] tableAndColumn = aggregateAndColumn[1].split("\\.");
         Preconditions.checkArgument(tableAndColumn.length == 2,
                 "QueryDefinitions.read: a default's column must be written Table.Column");
-        return Optional.of(new DefaultSource(isMaximum(aggregateAndColumn[0]), tableAndColumn[0], tableAndColumn[1]));
+        return Optional.of(new DefaultSource.ColumnEnd(isMaximum(aggregateAndColumn[0]), tableAndColumn[0],
+                tableAndColumn[1]));
     }
 
     private static boolean isMaximum(String aggregate) {

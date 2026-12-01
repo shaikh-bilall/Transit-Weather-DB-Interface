@@ -93,12 +93,19 @@ final class SqliteQueryStore implements QueryStore {
         List<Object> values = new ArrayList<>();
         for (int i = 0; i < definition.parameters().size(); i++) {
             Optional<DefaultSource> source = definition.defaults().get(i);
-            values.add(source.isEmpty() ? null : lookUp(source.get(), definition.parameters().get(i).type()));
+            values.add(source.isEmpty() ? null : defaultValue(source.get(), definition.parameters().get(i).type()));
         }
         return values;
     }
 
-    private Object lookUp(DefaultSource source, ParameterType type) throws SQLException {
+    private Object defaultValue(DefaultSource source, ParameterType type) throws SQLException {
+        return switch (source) {
+            case DefaultSource.ColumnEnd end -> lookUp(end, type);
+            case DefaultSource.Fixed fixed -> parse(fixed.text(), type);
+        };
+    }
+
+    private Object lookUp(DefaultSource.ColumnEnd source, ParameterType type) throws SQLException {
         String sql = "SELECT " + (source.maximum() ? "MAX(" : "MIN(") + quote(source.column()) + ") FROM "
                 + quote(source.table());
         try (Statement st = connection.createStatement(); ResultSet rs = st.executeQuery(sql)) {

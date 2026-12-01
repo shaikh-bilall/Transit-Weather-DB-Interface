@@ -3,17 +3,31 @@ package transitWeatherProject.persistence.common;
 import com.google.common.base.Preconditions;
 
 /**
- * Where a range parameter's default comes from: the smallest or largest value of one
- * column, looked up each time the query is prepared so it follows the data.
+ * Where a parameter's default comes from. A range parameter defaults to the smallest
+ * or largest value of one column, looked up each time the query is prepared so it
+ * follows the data. A setting such as a cutoff defaults to a fixed value.
  */
-public record DefaultSource(boolean maximum, String table, String column) {
+public sealed interface DefaultSource permits DefaultSource.ColumnEnd, DefaultSource.Fixed {
 
-    public DefaultSource {
-        checkDefaultSource(table, column);
+    record ColumnEnd(boolean maximum, String table, String column) implements DefaultSource {
+
+        public ColumnEnd {
+            checkColumnEnd(table, column);
+        }
+
+        private static void checkColumnEnd(String table, String column) {
+            Preconditions.checkNotNull(table, "DefaultSource.ColumnEnd: table must not be null");
+            Preconditions.checkNotNull(column, "DefaultSource.ColumnEnd: column must not be null");
+        }
     }
 
-    private static void checkDefaultSource(String table, String column) {
-        Preconditions.checkNotNull(table, "DefaultSource: table must not be null");
-        Preconditions.checkNotNull(column, "DefaultSource: column must not be null");
+    /**
+     * The value is written as a person would enter it.
+     */
+    record Fixed(String text) implements DefaultSource {
+
+        public Fixed {
+            Preconditions.checkNotNull(text, "DefaultSource.Fixed: text must not be null");
+        }
     }
 }
