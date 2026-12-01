@@ -1,4 +1,4 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.database;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -11,6 +11,8 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import transitWeatherProject.schema.SchemaReader;
+import transitWeatherProject.schema.TableSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** Checks schema.sql itself, as created through the loader's script runner. */
+/** Checks schema.sql itself, as created through the script runner. */
 class SchemaTest {
 
     @TempDir
@@ -27,9 +29,9 @@ class SchemaTest {
 
     @BeforeEach
     void createSchema() throws Exception {
-        connection = DatabaseLoader.open(dir.resolve("test.db"));
-        assertFalse(DatabaseLoader.hasSchema(connection));
-        DatabaseLoader.resetSchema(connection);
+        connection = SqliteConnections.openWithForeignKeys(dir.resolve("test.db"));
+        assertFalse(SchemaManager.hasTables(connection));
+        SchemaManager.recreateTables(connection);
     }
 
     @AfterEach
@@ -39,9 +41,9 @@ class SchemaTest {
 
     @Test
     void createsEveryTableAndCanBeReset() throws Exception {
-        DatabaseLoader.resetSchema(connection);   // drops and re-creates without error
+        SchemaManager.recreateTables(connection);
         List<String> names = new ArrayList<>();
-        for (TableSchema table : TableSchema.readAll(connection)) {
+        for (TableSchema table : SchemaReader.readParentsFirst(connection)) {
             names.add(table.name);
         }
         assertEquals(List.of("BusRoute", "BusStop", "CategoryLookUp", "Neighborhood", "PassUp",
@@ -50,7 +52,7 @@ class SchemaTest {
 
     @Test
     void ordersTablesParentsFirst() throws Exception {
-        List<TableSchema> tables = TableSchema.readAll(connection);
+        List<TableSchema> tables = SchemaReader.readParentsFirst(connection);
         List<String> seen = new ArrayList<>();
         for (TableSchema table : tables) {
             for (String parent : table.references) {
@@ -62,13 +64,13 @@ class SchemaTest {
 
     @Test
     void requiresNotNullAndKeyColumnsOnly() throws Exception {
-        TableSchema passUp = TableSchema.readAll(connection).stream()
+        TableSchema passUp = SchemaReader.readParentsFirst(connection).stream()
                 .filter(t -> t.name.equals("PassUp")).findFirst().orElseThrow();
         assertTrue(passUp.required.contains("PassUpID"));
         assertTrue(passUp.required.contains("Time"));
         assertFalse(passUp.required.contains("RouteNumber"));
         assertFalse(passUp.required.contains("NeighborhoodName"));
-        TableSchema weather = TableSchema.readAll(connection).stream()
+        TableSchema weather = SchemaReader.readParentsFirst(connection).stream()
                 .filter(t -> t.name.equals("TimeAndWeather")).findFirst().orElseThrow();
         assertFalse(weather.required.contains("Category"), "Category is filled by the database");
     }

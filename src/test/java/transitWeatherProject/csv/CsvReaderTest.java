@@ -1,4 +1,4 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.csv;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import transitWeatherProject.exceptions.CsvFormatException;
 
 class CsvReaderTest {
 
@@ -64,25 +65,25 @@ class CsvReaderTest {
     @Test
     void rejectsRowsWithTheWrongNumberOfFields() throws IOException {
         try (CsvReader csv = new CsvReader(write("A,B\n1,2,3\n"))) {
-            LoadException e = assertThrows(LoadException.class, csv::next);
+            CsvFormatException e = assertThrows(CsvFormatException.class, csv::next);
             assertTrue(e.getMessage().contains("line 2"), e.getMessage());
         }
     }
 
     @Test
     void rejectsDuplicateHeaderNames() {
-        assertThrows(LoadException.class, () -> new CsvReader(write("A,A\n1,2\n")).close());
+        assertThrows(CsvFormatException.class, () -> new CsvReader(write("A,A\n1,2\n")).close());
     }
 
     @Test
     void rejectsAnEmptyFile() {
-        assertThrows(LoadException.class, () -> new CsvReader(write("")).close());
+        assertThrows(CsvFormatException.class, () -> new CsvReader(write("")).close());
     }
 
     @Test
     void rejectsAnUnterminatedQuote() throws IOException {
         try (CsvReader csv = new CsvReader(write("A\n\"open\n"))) {
-            assertThrows(LoadException.class, csv::next);
+            assertThrows(CsvFormatException.class, csv::next);
         }
     }
 }

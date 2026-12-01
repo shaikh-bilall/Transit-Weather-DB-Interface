@@ -36,12 +36,11 @@
 --     a trigger classifies each TimeAndWeather hour on insert.
 --
 -- SQLite only enforces foreign keys after:  PRAGMA foreign_keys = ON;
--- SQLite-specific syntax to revisit on the move to the remote server:
+-- fixme: SQLite-specific syntax to revisit on the move to the remote server:
 --   "WITHOUT ROWID" (stores Performance in its PK B-tree, about half the disk)
 --   and the trigger body.
 -- =============================================================================
 
--- Drop child tables first, parent tables last.
 DROP TABLE IF EXISTS PassUp;
 DROP TABLE IF EXISTS Performance;
 DROP TABLE IF EXISTS StoppedAt;
@@ -61,8 +60,8 @@ CREATE TABLE CategoryLookUp (
 );
 
 INSERT INTO CategoryLookUp (Category, StartTime, EndTime) VALUES
-    ('Peak',     '08:00:00', '18:00:00'),   -- 8 a.m. to 6 p.m.
-    ('Off-Peak', '18:00:00', '08:00:00');   -- 6 p.m. to 8 a.m., wraps midnight
+    ('Peak',     '08:00:00', '18:00:00'),
+    ('Off-Peak', '18:00:00', '08:00:00');
 
 CREATE TABLE TimeAndWeather (
     Date          DATE        NOT NULL,

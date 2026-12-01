@@ -1,4 +1,4 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.datafiles;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,6 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import transitWeatherProject.exceptions.DataDirectoryException;
 
 class TableFilesTest {
 
@@ -66,11 +67,11 @@ class TableFilesTest {
     void rejectsASingleFileAlongsideShards() throws IOException {
         touch("PassUp.csv");
         touch("PassUp-2023-09.csv");
-        assertThrows(LoadException.class, () -> new TableFiles(dataDir).forTable("PassUp"));
+        assertThrows(DataDirectoryException.class, () -> new TableFiles(dataDir).forTable("PassUp"));
     }
 
     @Test
     void requiresADbDirectory(@TempDir Path empty) {
-        assertThrows(LoadException.class, () -> new TableFiles(empty));
+        assertThrows(DataDirectoryException.class, () -> new TableFiles(empty));
     }
 }

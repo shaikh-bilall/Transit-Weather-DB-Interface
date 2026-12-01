@@ -21,6 +21,7 @@
             <version>3.50.3.0</version>
         </dependency>
 
+
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -45,7 +46,7 @@
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.6.4</version>
                 <configuration>
-                    <mainClass>transitWeatherProject.loader.LoaderMain</mainClass>
+                    <mainClass>transitWeatherProject.app.LoaderMain</mainClass>
                     <blockSystemExit>true</blockSystemExit>
                 </configuration>
             </plugin>

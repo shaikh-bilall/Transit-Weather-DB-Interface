@@ -1,0 +1,44 @@
+package transitWeatherProject.loader;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Row counts grouped by reason, with a few sample locations for each reason.
+ */
+public final class ReasonTally {
+
+    public static final int SAMPLES_PER_REASON = 3;
+
+    private final Map<String, Long> counts = new LinkedHashMap<>();
+    private final Map<String, List<String>> samples = new LinkedHashMap<>();
+
+    void add(String reason, String sample) {
+        add(reason, 1, List.of(sample));
+    }
+
+    void add(String reason, long count, List<String> newSamples) {
+        counts.merge(reason, count, Long::sum);
+        List<String> kept = samples.computeIfAbsent(reason, k -> new ArrayList<>());
+        for (String sample : newSamples) {
+            if (kept.size() < SAMPLES_PER_REASON) {
+                kept.add(sample);
+            }
+        }
+    }
+
+    public long total() {
+        return counts.values().stream().mapToLong(Long::longValue).sum();
+    }
+
+    public Map<String, Long> byReason() {
+        return Collections.unmodifiableMap(counts);
+    }
+
+    public List<String> samples(String reason) {
+        return samples.getOrDefault(reason, List.of());
+    }
+}

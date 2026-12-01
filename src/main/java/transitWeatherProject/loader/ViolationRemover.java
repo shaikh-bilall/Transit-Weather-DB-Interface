@@ -1,0 +1,51 @@
+package transitWeatherProject.loader;
+
+import static transitWeatherProject.utils.SqlIdentifiers.quote;
+import static transitWeatherProject.utils.SqlIdentifiers.quoteAll;
+
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import transitWeatherProject.schema.TableSchema;
+
+final class ViolationRemover {
+
+    private final Connection connection;
+
+    ViolationRemover(Connection connection) {
+        this.connection = connection;
+    }
+
+    void deleteWhere(TableSchema table, TableStats stats, String reason, String condition) throws SQLException {
+        String from = " FROM " + quote(table.name) + " WHERE " + condition;
+        try (Statement st = connection.createStatement()) {
+            List<String> samples = sampleKeys(st, table, from);
+            if (samples.isEmpty()) {
+                return;
+            }
+            stats.removed().add(reason, st.executeUpdate("DELETE" + from), samples);
+        }
+    }
+
+    private static List<String> sampleKeys(Statement st, TableSchema table, String from) throws SQLException {
+        List<String> samples = new ArrayList<>();
+        String query = "SELECT " + quoteAll(table.primaryKey) + from + " LIMIT " + ReasonTally.SAMPLES_PER_REASON;
+        try (ResultSet rs = st.executeQuery(query)) {
+            while (rs.next()) {
+                samples.add(formatKey(rs, table.primaryKey.size()));
+            }
+        }
+        return samples;
+    }
+
+    private static String formatKey(ResultSet rs, int keyColumns) throws SQLException {
+        List<String> values = new ArrayList<>(keyColumns);
+        for (int i = 1; i <= keyColumns; i++) {
+            values.add(String.valueOf(rs.getString(i)));
+        }
+        return values.size() == 1 ? values.get(0) : "(" + String.join(", ", values) + ")";
+    }
+}

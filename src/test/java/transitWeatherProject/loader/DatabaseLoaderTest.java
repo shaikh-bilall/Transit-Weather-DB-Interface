@@ -17,6 +17,12 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import transitWeatherProject.database.SchemaManager;
+import transitWeatherProject.database.SqliteConnections;
+import transitWeatherProject.datafiles.TableFiles;
+import transitWeatherProject.exceptions.LoadException;
+import transitWeatherProject.schema.SchemaReader;
+import transitWeatherProject.schema.TableSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,8 +39,8 @@ class DatabaseLoaderTest {
     @BeforeEach
     void setUp() throws Exception {
         db = Files.createDirectory(dataDir.resolve("db"));
-        connection = DatabaseLoader.open(dataDir.resolve("test.db"));
-        DatabaseLoader.resetSchema(connection);
+        connection = SqliteConnections.openWithForeignKeys(dataDir.resolve("test.db"));
+        SchemaManager.recreateTables(connection);
         writeValidFixture();
     }
 
@@ -42,8 +48,6 @@ class DatabaseLoaderTest {
     void tearDown() throws Exception {
         connection.close();
     }
-
-    // ---- fixture ---------------------------------------------------------------
 
     private void file(String name, String... lines) throws IOException {
         Files.writeString(db.resolve(name), String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
@@ -99,8 +103,6 @@ class DatabaseLoaderTest {
         }
     }
 
-    // ---- tests ------------------------------------------------------------------
-
     @Test
     void loadsEveryTableWithoutRejectionsOrForeignKeyViolations() throws Exception {
         Map<String, TableStats> stats = load(50_000).stats();
@@ -113,7 +115,7 @@ class DatabaseLoaderTest {
         assertEquals(3, count("SELECT COUNT(*) FROM Performance"));
         assertEquals(2, count("SELECT COUNT(*) FROM PassUp"));
         for (TableStats ts : stats.values()) {
-            assertEquals(0, ts.rejectedTotal(), ts.table + " rejected rows: " + ts.rejectedByReason());
+            assertEquals(0, ts.rejected().total(), ts.table + " rejected rows: " + ts.rejected().byReason());
         }
         assertEquals(0, count("SELECT COUNT(*) FROM pragma_foreign_key_check"));
     }
@@ -184,17 +186,17 @@ class DatabaseLoaderTest {
 
         TableStats performance = stats.get("Performance");
         assertEquals(2, performance.inserted);
-        assertEquals(3, performance.rejectedTotal());
-        assertEquals(2L, performance.rejectedByReason().get("FOREIGN KEY constraint failed"));
-        assertEquals(1L, performance.rejectedByReason().get("NULL primary key: Performance.Deviation"));
+        assertEquals(3, performance.rejected().total());
+        assertEquals(2L, performance.rejected().byReason().get("FOREIGN KEY constraint failed"));
+        assertEquals(1L, performance.rejected().byReason().get("NULL primary key: Performance.Deviation"));
         assertEquals("Performance-2023-09.csv:3",
-                performance.samples("FOREIGN KEY constraint failed").get(0));
+                performance.rejected().samples("FOREIGN KEY constraint failed").get(0));
 
         TableStats passUp = stats.get("PassUp");
         assertEquals(0, passUp.inserted);
-        assertEquals(1, passUp.rejectedTotal());
-        assertTrue(passUp.rejectedByReason().keySet().iterator().next().startsWith("CHECK constraint failed"),
-                passUp.rejectedByReason().toString());
+        assertEquals(1, passUp.rejected().total());
+        assertTrue(passUp.rejected().byReason().keySet().iterator().next().startsWith("CHECK constraint failed"),
+                passUp.rejected().byReason().toString());
 
         assertEquals(0, count("SELECT COUNT(*) FROM pragma_foreign_key_check"));
     }
@@ -248,7 +250,7 @@ class DatabaseLoaderTest {
         TableStats neighborhoods = load(50_000).stats().get("Neighborhood");
         assertEquals(1, neighborhoods.inserted);
         assertEquals(0, neighborhoods.skippedExisting);
-        assertEquals(1L, neighborhoods.rejectedByReason().get("UNIQUE constraint failed: Neighborhood.NeighborhoodID"));
+        assertEquals(1L, neighborhoods.rejected().byReason().get("UNIQUE constraint failed: Neighborhood.NeighborhoodID"));
         assertEquals(0, count("SELECT COUNT(*) FROM Neighborhood WHERE Name = 'Downtown'"));
     }
 
@@ -260,7 +262,7 @@ class DatabaseLoaderTest {
                 "1,Full Bus Pass-Up,2023-09-01,08:15:00,08:00:00,-97.1,49.9,BLUE,Nowhere,Central");
         TableStats passUp = load(50_000).stats().get("PassUp");
         assertEquals(1, passUp.skippedExisting);
-        assertEquals(0, passUp.rejectedTotal());
+        assertEquals(0, passUp.rejected().total());
         assertEquals("Downtown", text("SELECT RouteDestination FROM PassUp WHERE PassUpID = 1"));
     }
 
@@ -275,8 +277,8 @@ class DatabaseLoaderTest {
                 "PassUpID,PassUpType,Date,PassUpTime,Time,Longitude,Latitude,RouteNumber,RouteDestination,NeighborhoodName",
                 ",Full Bus Pass-Up,2023-09-01,08:15:00,08:00:00,-97.1,49.9,BLUE,Downtown,Central");
         Map<String, TableStats> stats = load(50_000).stats();
-        assertEquals(1L, stats.get("BusStop").rejectedByReason().get("NULL primary key: BusStop.StopNumber"));
-        assertEquals(1L, stats.get("PassUp").rejectedByReason().get("NULL primary key: PassUp.PassUpID"));
+        assertEquals(1L, stats.get("BusStop").rejected().byReason().get("NULL primary key: BusStop.StopNumber"));
+        assertEquals(1L, stats.get("PassUp").rejected().byReason().get("NULL primary key: PassUp.PassUpID"));
         assertEquals(2, count("SELECT COUNT(*) FROM BusStop"));
         assertEquals(0, count("SELECT COUNT(*) FROM PassUp"));   // no rowid was invented for it
     }
@@ -299,40 +301,39 @@ class DatabaseLoaderTest {
 
         Map<String, TableStats> stats = load(50_000).stats();
 
-        assertEquals(1L, stats.get("Neighborhood").removedByReason().get("NULL primary key: Neighborhood.Name"));
-        assertEquals(1L, stats.get("BusStop").removedByReason()
+        assertEquals(1L, stats.get("Neighborhood").removed().byReason().get("NULL primary key: Neighborhood.Name"));
+        assertEquals(1L, stats.get("BusStop").removed().byReason()
                 .get("FOREIGN KEY BusStop[NeighborhoodName] -> Neighborhood"));
         assertEquals(List.of("20000"), stats.get("BusStop")
-                .removedSamples("FOREIGN KEY BusStop[NeighborhoodName] -> Neighborhood"));
-        assertEquals(1L, stats.get("StoppedAt").removedByReason().get("FOREIGN KEY StoppedAt[StopNumber] -> BusStop"));
-        assertEquals(1, stats.get("Performance").removedTotal());
-        assertEquals(1L, stats.get("PassUp").removedByReason()
+                .removed().samples("FOREIGN KEY BusStop[NeighborhoodName] -> Neighborhood"));
+        assertEquals(1L, stats.get("StoppedAt").removed().byReason().get("FOREIGN KEY StoppedAt[StopNumber] -> BusStop"));
+        assertEquals(1, stats.get("Performance").removed().total());
+        assertEquals(1L, stats.get("PassUp").removed().byReason()
                 .get("FOREIGN KEY PassUp[Date, Time] -> TimeAndWeather"));
 
         assertEquals(0, count("SELECT COUNT(*) FROM pragma_foreign_key_check"));
         assertEquals(0, count("SELECT COUNT(*) FROM Neighborhood WHERE Name IS NULL"));
         assertEquals(3, count("SELECT COUNT(*) FROM Performance"));
         assertEquals(2, count("SELECT COUNT(*) FROM PassUp"));
-        assertEquals(1, count("PRAGMA foreign_keys"));   // switched back on
+        assertEquals(1, count("PRAGMA foreign_keys"), "foreign keys are switched back on");
     }
 
     @Test
     void theInsertTargetsThePrimaryKey() throws Exception {
         Map<String, TableSchema> tables = new java.util.HashMap<>();
-        for (TableSchema t : TableSchema.readAll(connection)) {
+        for (TableSchema t : SchemaReader.readParentsFirst(connection)) {
             tables.put(t.name, t);
         }
         TableSchema route = tables.get("BusRoute");
         assertEquals("INSERT INTO \"BusRoute\" (\"RouteNumber\", \"RouteDestination\") VALUES (?, ?)"
                         + " ON CONFLICT (\"RouteNumber\", \"RouteDestination\") DO NOTHING",
-                InsertBatcher.sql(route, route.columns, List.of("\"RouteNumber\"", "\"RouteDestination\"")));
+                InsertSql.skippingExistingKeys(route, route.columns));
         TableSchema hood = tables.get("Neighborhood");
         assertEquals("INSERT INTO \"Neighborhood\" (\"Name\", \"NeighborhoodID\") VALUES (?, ?)"
                         + " ON CONFLICT (\"Name\") DO NOTHING",
-                InsertBatcher.sql(hood, List.of("Name", "NeighborhoodID"),
-                        List.of("\"Name\"", "\"NeighborhoodID\"")));
+                InsertSql.skippingExistingKeys(hood, List.of("Name", "NeighborhoodID")));
         assertEquals(List.of("Name"), hood.nullableKey);
-        assertEquals(List.of(), tables.get("PassUp").nullableKey);   // INTEGER PRIMARY KEY = rowid
+        assertEquals(List.of(), tables.get("PassUp").nullableKey, "an INTEGER PRIMARY KEY is never NULL");
         assertEquals(List.of("RouteNumber", "RouteDestination", "StopNumber", "Date", "Time",
                 "ScheduledTime", "Deviation"), tables.get("Performance").primaryKey);
         assertEquals("BusRoute", tables.get("Performance").foreignKeys.get(0).parent());
@@ -382,7 +383,7 @@ class DatabaseLoaderTest {
 
     @Test
     void requiresTheSchemaToExist(@TempDir Path other) throws Exception {
-        try (Connection empty = DatabaseLoader.open(other.resolve("empty.db"))) {
+        try (Connection empty = SqliteConnections.openWithForeignKeys(other.resolve("empty.db"))) {
             DatabaseLoader loader = new DatabaseLoader(empty, 10, new PrintStream(new ByteArrayOutputStream()));
             assertThrows(LoadException.class, () -> loader.load(new TableFiles(dataDir)));
         }
