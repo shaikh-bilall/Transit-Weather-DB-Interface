@@ -6,13 +6,14 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import transitWeatherProject.logic.domain.RemovedRows;
 
 /**
  * Row counts grouped by reason, with a few sample locations for each reason.
  */
 public final class ReasonTally {
 
-    public static final int SAMPLES_PER_REASON = 3;
+    public static final int SAMPLES_PER_REASON = RemovedRows.SAMPLE_KEYS;
 
     private final Map<String, Long> counts = new LinkedHashMap<>();
     private final Map<String, List<String>> samples = new LinkedHashMap<>();

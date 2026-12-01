@@ -1,7 +1,7 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.persistence.sqlite;
 
-import static transitWeatherProject.utils.SqlIdentifiers.quote;
-import static transitWeatherProject.utils.SqlIdentifiers.quoteAll;
+import static transitWeatherProject.persistence.sqlite.SqlIdentifiers.quote;
+import static transitWeatherProject.persistence.sqlite.SqlIdentifiers.quoteAll;
 
 import com.google.common.base.Preconditions;
 import java.sql.Connection;
@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import transitWeatherProject.logic.domain.RemovedRows;
 import transitWeatherProject.logic.domain.TableSchema;
 
 final class ViolationRemover {
@@ -21,20 +22,20 @@ final class ViolationRemover {
         this.connection = connection;
     }
 
-    void deleteWhere(TableSchema table, TableStats stats, String reason, String condition) throws SQLException {
+    RemovedRows deleteWhere(TableSchema table, String condition) throws SQLException {
         String from = " FROM " + quote(table.name) + " WHERE " + condition;
         try (Statement st = connection.createStatement()) {
             List<String> samples = sampleKeys(st, table, from);
             if (samples.isEmpty()) {
-                return;
+                return new RemovedRows(0, List.of());
             }
-            stats.removed().add(reason, st.executeUpdate("DELETE" + from), samples);
+            return new RemovedRows(st.executeUpdate("DELETE" + from), samples);
         }
     }
 
     private static List<String> sampleKeys(Statement st, TableSchema table, String from) throws SQLException {
         List<String> samples = new ArrayList<>();
-        String query = "SELECT " + quoteAll(table.primaryKey) + from + " LIMIT " + ReasonTally.SAMPLES_PER_REASON;
+        String query = "SELECT " + quoteAll(table.primaryKey) + from + " LIMIT " + RemovedRows.SAMPLE_KEYS;
         try (ResultSet rs = st.executeQuery(query)) {
             while (rs.next()) {
                 samples.add(formatKey(rs, table.primaryKey.size()));

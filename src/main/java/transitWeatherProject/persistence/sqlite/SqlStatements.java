@@ -1,4 +1,4 @@
-package transitWeatherProject.utils;
+package transitWeatherProject.persistence.sqlite;
 
 import com.google.common.base.Preconditions;
 import java.sql.Connection;
@@ -7,7 +7,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 
-public final class SqlStatements {
+final class SqlStatements {
 
     private SqlStatements() {
     }

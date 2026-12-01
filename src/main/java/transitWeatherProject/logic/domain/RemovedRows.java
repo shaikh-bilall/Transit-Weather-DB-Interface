@@ -8,6 +8,8 @@ import java.util.List;
  */
 public record RemovedRows(long count, List<String> sampleKeys) {
 
+    public static final int SAMPLE_KEYS = 3;
+
     public RemovedRows {
         checkRemovedRows(count, sampleKeys);
         sampleKeys = List.copyOf(sampleKeys);

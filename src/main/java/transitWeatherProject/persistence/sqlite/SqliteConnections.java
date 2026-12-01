@@ -1,13 +1,12 @@
-package transitWeatherProject.database;
+package transitWeatherProject.persistence.sqlite;
 
 import com.google.common.base.Preconditions;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import transitWeatherProject.utils.SqlStatements;
 
-public final class SqliteConnections {
+final class SqliteConnections {
 
     private SqliteConnections() {
     }

@@ -1,9 +1,9 @@
-package transitWeatherProject.utils;
+package transitWeatherProject.persistence.sqlite;
 
 import java.util.List;
 import java.util.stream.Collectors;
 
-public final class SqlIdentifiers {
+final class SqlIdentifiers {
 
     private SqlIdentifiers() {
     }

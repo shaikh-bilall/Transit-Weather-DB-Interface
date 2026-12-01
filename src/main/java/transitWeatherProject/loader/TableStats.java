@@ -1,6 +1,8 @@
 package transitWeatherProject.loader;
 
 import com.google.common.base.Preconditions;
+import transitWeatherProject.logic.domain.BatchOutcome;
+import transitWeatherProject.logic.domain.RejectedRow;
 
 /**
  * Counts for one table during a load: rows read, inserted, skipped and rejected,
@@ -30,11 +32,11 @@ public final class TableStats {
         return removed;
     }
 
-    void countWrite(int rowsChanged) {
-        if (rowsChanged > 0) {
-            inserted += rowsChanged;
-        } else {
-            skippedExisting++;
+    void record(BatchOutcome outcome) {
+        inserted += outcome.inserted();
+        skippedExisting += outcome.alreadyPresent();
+        for (RejectedRow row : outcome.rejected()) {
+            rejected.add(row.reason(), row.origin());
         }
     }
 }

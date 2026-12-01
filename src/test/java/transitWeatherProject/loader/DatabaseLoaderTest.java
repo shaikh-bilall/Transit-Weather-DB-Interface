@@ -21,13 +21,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import transitWeatherProject.database.SchemaManager;
-import transitWeatherProject.database.SqliteConnections;
 import transitWeatherProject.datafiles.TableFiles;
 import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
 import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
-import transitWeatherProject.logic.domain.TableSchema;
-import transitWeatherProject.schema.SchemaReader;
+import transitWeatherProject.persistence.Persistence;
+import transitWeatherProject.persistence.sqlite.SqliteDatabase;
 import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
 
 /** Loads small, schema-shaped data/db/ fixtures into a fresh SQLite file. */
@@ -36,19 +34,22 @@ class DatabaseLoaderTest {
     @TempDir
     Path dataDir;
     Path db;
+    SqliteDatabase database;
     Connection connection;
 
     @BeforeEach
     void setUp() throws Exception {
         db = Files.createDirectory(dataDir.resolve("db"));
-        connection = SqliteConnections.openWithForeignKeys(dataDir.resolve("test.db"));
-        SchemaManager.recreateTables(connection);
+        database = SqliteDatabase.open(dataDir.resolve("test.db"));
+        Persistence.use(database);
+        connection = database.connection();
+        database.schema().recreateTables();
         writeValidFixture();
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        connection.close();
+        database.close();
     }
 
     private void file(String name, String... lines) throws IOException {
@@ -86,7 +87,7 @@ class DatabaseLoaderTest {
     }
 
     private DatabaseLoader load(int batchSize) throws Exception {
-        DatabaseLoader loader = new DatabaseLoader(connection, batchSize,
+        DatabaseLoader loader = new DatabaseLoader(batchSize,
                 new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
         loader.load(new TableFiles(dataDir));
         return loader;
@@ -318,26 +319,6 @@ class DatabaseLoaderTest {
     }
 
     @Test
-    void theInsertTargetsThePrimaryKey() throws Exception {
-        Map<String, TableSchema> tables = new java.util.HashMap<>();
-        for (TableSchema t : SchemaReader.readParentsFirst(connection)) {
-            tables.put(t.name, t);
-        }
-        TableSchema route = tables.get("BusRoute");
-        assertEquals("INSERT INTO \"BusRoute\" (\"RouteNumber\", \"RouteDestination\") VALUES (?, ?)"
-                        + " ON CONFLICT (\"RouteNumber\", \"RouteDestination\") DO NOTHING",
-                InsertSql.skippingExistingKeys(route, route.columns));
-        TableSchema hood = tables.get("Neighborhood");
-        assertEquals("INSERT INTO \"Neighborhood\" (\"Name\", \"NeighborhoodID\") VALUES (?, ?)"
-                        + " ON CONFLICT (\"Name\") DO NOTHING",
-                InsertSql.skippingExistingKeys(hood, List.of("Name", "NeighborhoodID")));
-        assertEquals(List.of("RouteNumber", "RouteDestination", "StopNumber", "Date", "Time",
-                "ScheduledTime", "Deviation"), tables.get("Performance").primaryKey);
-        assertEquals(java.util.Set.of("BusRoute", "BusStop", "StoppedAt", "TimeAndWeather"),
-                tables.get("Performance").references);
-    }
-
-    @Test
     void rejectsAFileWithAnUnknownColumn() throws Exception {
         file("BusRoute.csv",
                 "RouteNumber,RouteDestination,Colour",
@@ -379,8 +360,9 @@ class DatabaseLoaderTest {
 
     @Test
     void requiresTheSchemaToExist(@TempDir Path other) throws Exception {
-        try (Connection empty = SqliteConnections.openWithForeignKeys(other.resolve("empty.db"))) {
-            DatabaseLoader loader = new DatabaseLoader(empty, 10, new PrintStream(new ByteArrayOutputStream()));
+        try (SqliteDatabase empty = SqliteDatabase.open(other.resolve("empty.db"))) {
+            Persistence.use(empty);
+            DatabaseLoader loader = new DatabaseLoader(10, new PrintStream(new ByteArrayOutputStream()));
             assertThrows(IllegalStateException.class, () -> loader.load(new TableFiles(dataDir)));
         }
     }

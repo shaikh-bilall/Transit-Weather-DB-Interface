@@ -1,4 +1,4 @@
-package transitWeatherProject.database;
+package transitWeatherProject.persistence.sqlite;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -12,7 +12,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,32 +23,38 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import transitWeatherProject.logic.domain.TableSchema;
-import transitWeatherProject.schema.SchemaReader;
+import transitWeatherProject.schema.DependencyOrder;
 
-/** Checks schema.sql itself, as created through the script runner. */
-class SchemaTest {
+/** Checks the SQLite schema itself, as the schema store creates it. */
+class SqliteSchemaTest {
 
     @TempDir
     Path dir;
+    SqliteDatabase database;
     Connection connection;
 
     @BeforeEach
     void createSchema() throws Exception {
-        connection = SqliteConnections.openWithForeignKeys(dir.resolve("test.db"));
-        assertFalse(SchemaManager.hasTables(connection));
-        SchemaManager.recreateTables(connection);
+        database = SqliteDatabase.open(dir.resolve("test.db"));
+        connection = database.connection();
+        assertTrue(database.catalogue().tables().isEmpty());
+        database.schema().recreateTables();
     }
 
     @AfterEach
     void close() throws Exception {
-        connection.close();
+        database.close();
+    }
+
+    private List<TableSchema> tables() throws Exception {
+        return database.catalogue().tables();
     }
 
     @Test
     void createsEveryTableAndCanBeReset() throws Exception {
-        SchemaManager.recreateTables(connection);
+        database.schema().recreateTables();
         List<String> names = new ArrayList<>();
-        for (TableSchema table : SchemaReader.readParentsFirst(connection)) {
+        for (TableSchema table : tables()) {
             names.add(table.name);
         }
         assertEquals(List.of("BusRoute", "BusStop", "CategoryLookUp", "Neighborhood", "PassUp",
@@ -54,7 +63,7 @@ class SchemaTest {
 
     @Test
     void ordersTablesParentsFirst() throws Exception {
-        List<TableSchema> tables = SchemaReader.readParentsFirst(connection);
+        List<TableSchema> tables = DependencyOrder.parentsFirst(tables());
         List<String> seen = new ArrayList<>();
         for (TableSchema table : tables) {
             for (String parent : table.references) {
@@ -66,13 +75,13 @@ class SchemaTest {
 
     @Test
     void requiresNotNullAndKeyColumnsOnly() throws Exception {
-        TableSchema passUp = SchemaReader.readParentsFirst(connection).stream()
+        TableSchema passUp = tables().stream()
                 .filter(t -> t.name.equals("PassUp")).findFirst().orElseThrow();
         assertTrue(passUp.required.contains("PassUpID"));
         assertTrue(passUp.required.contains("Time"));
         assertFalse(passUp.required.contains("RouteNumber"));
         assertFalse(passUp.required.contains("NeighborhoodName"));
-        TableSchema weather = SchemaReader.readParentsFirst(connection).stream()
+        TableSchema weather = tables().stream()
                 .filter(t -> t.name.equals("TimeAndWeather")).findFirst().orElseThrow();
         assertFalse(weather.required.contains("Category"), "Category is filled by the database");
     }
@@ -118,5 +127,25 @@ class SchemaTest {
                 assertEquals(expected, rs.getString(1));
             }
         }
+    }
+
+    @Test
+    void theInsertTargetsThePrimaryKey() throws Exception {
+        Map<String, TableSchema> byName = new HashMap<>();
+        for (TableSchema t : tables()) {
+            byName.put(t.name, t);
+        }
+        TableSchema route = byName.get("BusRoute");
+        assertEquals("INSERT INTO \"BusRoute\" (\"RouteNumber\", \"RouteDestination\") VALUES (?, ?)"
+                        + " ON CONFLICT (\"RouteNumber\", \"RouteDestination\") DO NOTHING",
+                InsertSql.skippingExistingKeys(route, route.columns));
+        TableSchema hood = byName.get("Neighborhood");
+        assertEquals("INSERT INTO \"Neighborhood\" (\"Name\", \"NeighborhoodID\") VALUES (?, ?)"
+                        + " ON CONFLICT (\"Name\") DO NOTHING",
+                InsertSql.skippingExistingKeys(hood, List.of("Name", "NeighborhoodID")));
+        assertEquals(List.of("RouteNumber", "RouteDestination", "StopNumber", "Date", "Time",
+                "ScheduledTime", "Deviation"), byName.get("Performance").primaryKey);
+        assertEquals(Set.of("BusRoute", "BusStop", "StoppedAt", "TimeAndWeather"),
+                byName.get("Performance").references);
     }
 }

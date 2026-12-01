@@ -3,7 +3,6 @@ package transitWeatherProject.loader;
 import com.google.common.base.Preconditions;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Optional;
 import transitWeatherProject.csv.CsvReader;
@@ -13,20 +12,18 @@ import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
 import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
 import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
 import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
-import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
 import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
+import transitWeatherProject.logic.domain.InsertBatch;
 import transitWeatherProject.logic.domain.TableSchema;
 
 final class CsvFileLoader {
 
-    private final Connection connection;
     private final int batchSize;
     private final TableSchema table;
     private final TableStats stats;
 
-    CsvFileLoader(Connection connection, int batchSize, TableSchema table, TableStats stats) {
-        checkCsvFileLoader(connection, batchSize, table, stats);
-        this.connection = connection;
+    CsvFileLoader(int batchSize, TableSchema table, TableStats stats) {
+        checkCsvFileLoader(batchSize, table, stats);
         this.batchSize = batchSize;
         this.table = table;
         this.stats = stats;
@@ -35,26 +32,24 @@ final class CsvFileLoader {
     long load(Path path)
             throws SQLException, IOException, MissingCsvHeaderException, DuplicateCsvColumnException,
             UnterminatedQuotedFieldException, RowWiderThanHeaderException, RowNarrowerThanHeaderException,
-            UnknownCsvColumnException, MissingRequiredCsvColumnException, TableWithoutPrimaryKeyException {
+            UnknownCsvColumnException, MissingRequiredCsvColumnException {
         Preconditions.checkNotNull(path, "CsvFileLoader.load: path must not be null");
         long rowsRead;
-        try (CsvReader csv = new CsvReader(path);
-             InsertBatcher insert = new InsertBatcher(connection, table, HeaderValidator.validate(table, csv), stats)) {
-            rowsRead = insertAllRows(csv, insert, new RowConverter(table, csv.header()));
+        try (CsvReader csv = new CsvReader(path)) {
+            InsertBatch.Builder batch = InsertBatch.builder(table, HeaderValidator.validate(table, csv));
+            rowsRead = insertAllRows(csv, batch, new RowConverter(table, csv.header()));
         }
         stats.filesRead++;
         return rowsRead;
     }
 
-    private static void checkCsvFileLoader(Connection connection, int batchSize, TableSchema table,
-                                           TableStats stats) {
-        Preconditions.checkNotNull(connection, "CsvFileLoader: connection must not be null");
+    private static void checkCsvFileLoader(int batchSize, TableSchema table, TableStats stats) {
         Preconditions.checkArgument(batchSize > 0, "CsvFileLoader: batchSize must be positive");
         Preconditions.checkNotNull(table, "CsvFileLoader: table must not be null");
         Preconditions.checkNotNull(stats, "CsvFileLoader: stats must not be null");
     }
 
-    private long insertAllRows(CsvReader csv, InsertBatcher insert, RowConverter converter)
+    private long insertAllRows(CsvReader csv, InsertBatch.Builder batch, RowConverter converter)
             throws SQLException, IOException, UnterminatedQuotedFieldException, RowWiderThanHeaderException,
             RowNarrowerThanHeaderException {
         String fileName = csv.path().getFileName().toString();
@@ -63,31 +58,31 @@ final class CsvFileLoader {
         while ((row = csv.next()) != null) {
             rowsRead++;
             stats.rowsRead++;
-            queueRow(insert, converter, row, fileName + ":" + csv.lineNumber());
-            commitIfFull(insert);
+            queueRow(batch, converter, row, fileName + ":" + csv.lineNumber());
+            saveIfFull(batch);
         }
-        commit(insert);
+        save(batch);
         return rowsRead;
     }
 
-    private void queueRow(InsertBatcher insert, RowConverter converter, String[] row, String origin)
-            throws SQLException {
+    private void queueRow(InsertBatch.Builder batch, RowConverter converter, String[] row, String origin) {
         Optional<String> emptyKeyColumn = converter.firstEmptyKeyColumn(row);
         if (emptyKeyColumn.isPresent()) {
             stats.rejected().add(ViolationReasons.nullPrimaryKey(table, emptyKeyColumn.get()), origin);
             return;
         }
-        insert.add(converter.toParameters(row), origin);
+        batch.add(converter.toParameters(row), origin);
     }
 
-    private void commitIfFull(InsertBatcher insert) throws SQLException {
-        if (insert.pending() >= batchSize) {
-            commit(insert);
+    private void saveIfFull(InsertBatch.Builder batch) throws SQLException {
+        if (batch.size() >= batchSize) {
+            save(batch);
         }
     }
 
-    private void commit(InsertBatcher insert) throws SQLException {
-        insert.flush();
-        connection.commit();
+    private void save(InsertBatch.Builder batch) throws SQLException {
+        if (batch.size() > 0) {
+            stats.record(batch.build().save());
+        }
     }
 }

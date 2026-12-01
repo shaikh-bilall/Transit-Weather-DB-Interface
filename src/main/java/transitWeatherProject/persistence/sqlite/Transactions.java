@@ -1,9 +1,9 @@
-package transitWeatherProject.utils;
+package transitWeatherProject.persistence.sqlite;
 
 import java.sql.Connection;
 import java.sql.SQLException;
 
-public final class Transactions {
+final class Transactions {
 
     @FunctionalInterface
     public interface SqlWork {

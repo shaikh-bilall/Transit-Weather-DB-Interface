@@ -1,8 +1,7 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.persistence.sqlite;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import transitWeatherProject.utils.SqlStatements;
 
 final class BulkLoadSettings {
 

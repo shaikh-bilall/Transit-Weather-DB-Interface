@@ -3,7 +3,6 @@ package transitWeatherProject.loader;
 import com.google.common.base.Preconditions;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,36 +12,36 @@ import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
 import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
 import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
 import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
-import transitWeatherProject.database.SchemaManager;
 import transitWeatherProject.datafiles.TableFiles;
 import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
 import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
 import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
 import transitWeatherProject.logic.domain.TableSchema;
-import transitWeatherProject.schema.SchemaReader;
+import transitWeatherProject.persistence.Database;
+import transitWeatherProject.persistence.Persistence;
+import transitWeatherProject.schema.DependencyOrder;
 import transitWeatherProject.schema.exceptions.ForeignKeyCycleException;
 import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
-import transitWeatherProject.utils.SqlStatements;
 
 /**
  * Populates the database from the pipeline's {@code data/db/} files.
  *
  * <p>Nothing here is specific to a table: the tables, their columns and their
- * foreign keys come from the database, so from {@code schema.sql}. The pipeline's
+ * foreign keys come from the database's catalogue. The pipeline's
  * validators are responsible for the data matching the schema. The database's own
  * constraints are the safety net, and any row they reject is reported, not loaded.
  */
 public final class DatabaseLoader {
 
-    private final Connection connection;
+    private final Database database;
     private final int batchSize;
     private final LoadProgress progress;
     private final Map<String, TableStats> stats = new LinkedHashMap<>();
 
-    public DatabaseLoader(Connection connection, int batchSize, PrintStream out) {
-        checkDatabaseLoader(connection, batchSize, out);
-        this.connection = connection;
+    public DatabaseLoader(int batchSize, PrintStream out) {
+        checkDatabaseLoader(batchSize, out);
+        this.database = Persistence.get();
         this.batchSize = batchSize;
         this.progress = new LoadProgress(out);
     }
@@ -70,21 +69,19 @@ public final class DatabaseLoader {
             UnterminatedQuotedFieldException, RowWiderThanHeaderException, RowNarrowerThanHeaderException,
             UnknownCsvColumnException, MissingRequiredCsvColumnException, TableWithoutPrimaryKeyException {
         Preconditions.checkNotNull(files, "DatabaseLoader.load: files must not be null");
-        List<TableSchema> tables = SchemaReader.readParentsFirst(connection);
+        List<TableSchema> tables = DependencyOrder.parentsFirst(database.catalogue().tables());
         Preconditions.checkState(!tables.isEmpty(), "DatabaseLoader.load: the schema must exist");
-        Preconditions.checkState(connection.getAutoCommit(), "DatabaseLoader.load: no transaction may be open");
-        BulkLoadSettings.enable(connection);
+        database.rows().startBulkLoad();
         try {
             loadTables(tables, files);
             removeForeignKeyViolations(tables);
             buildIndexes();
         } finally {
-            BulkLoadSettings.disable(connection);
+            database.rows().finishBulkLoad();
         }
     }
 
-    private static void checkDatabaseLoader(Connection connection, int batchSize, PrintStream out) {
-        Preconditions.checkNotNull(connection, "DatabaseLoader: connection must not be null");
+    private static void checkDatabaseLoader(int batchSize, PrintStream out) {
         Preconditions.checkArgument(batchSize > 0, "DatabaseLoader: batchSize must be positive");
         Preconditions.checkNotNull(out, "DatabaseLoader: out must not be null");
     }
@@ -94,28 +91,20 @@ public final class DatabaseLoader {
             DuplicateCsvColumnException, UnterminatedQuotedFieldException, RowWiderThanHeaderException,
             RowNarrowerThanHeaderException, UnknownCsvColumnException, MissingRequiredCsvColumnException,
             TableWithoutPrimaryKeyException {
-        TableLoader tableLoader = new TableLoader(connection, batchSize, progress);
-        connection.setAutoCommit(false);
-        try {
-            for (TableSchema table : tables) {
-                stats.put(table.name, tableLoader.load(table, files.forTable(table.name)));
-            }
-        } catch (Exception e) {
-            connection.rollback();
-            throw e;
-        } finally {
-            connection.setAutoCommit(true);
+        TableLoader tableLoader = new TableLoader(batchSize, progress);
+        for (TableSchema table : tables) {
+            stats.put(table.name, tableLoader.load(table, files.forTable(table.name)));
         }
     }
 
     private void removeForeignKeyViolations(List<TableSchema> tables) throws SQLException {
         progress.stage("Checking foreign keys...");
-        new IntegrityChecker(connection).removeViolations(tables, stats);
+        new IntegrityChecker(database.rows()).removeViolations(tables, stats);
     }
 
     private void buildIndexes() throws SQLException, IOException {
         progress.stage("Building indexes...");
-        SchemaManager.createIndexes(connection);
-        SqlStatements.execute(connection, "ANALYZE");
+        database.schema().createIndexes();
+        database.schema().updateStatistics();
     }
 }

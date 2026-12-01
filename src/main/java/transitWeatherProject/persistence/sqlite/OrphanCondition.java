@@ -1,6 +1,6 @@
-package transitWeatherProject.loader;
+package transitWeatherProject.persistence.sqlite;
 
-import static transitWeatherProject.utils.SqlIdentifiers.quote;
+import static transitWeatherProject.persistence.sqlite.SqlIdentifiers.quote;
 
 import com.google.common.base.Preconditions;
 import java.util.ArrayList;

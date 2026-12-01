@@ -1,6 +1,6 @@
-package transitWeatherProject.schema;
+package transitWeatherProject.persistence.sqlite;
 
-import static transitWeatherProject.utils.SqlIdentifiers.quote;
+import static transitWeatherProject.persistence.sqlite.SqlIdentifiers.quote;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;

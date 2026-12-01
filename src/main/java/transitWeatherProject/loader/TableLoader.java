@@ -3,7 +3,6 @@ package transitWeatherProject.loader;
 import com.google.common.base.Preconditions;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import transitWeatherProject.csv.exceptions.DuplicateCsvColumnException;
@@ -19,17 +18,18 @@ import transitWeatherProject.utils.Stopwatch;
 
 final class TableLoader {
 
-    private final Connection connection;
     private final int batchSize;
     private final LoadProgress progress;
 
-    TableLoader(Connection connection, int batchSize, LoadProgress progress) {
-        checkTableLoader(connection, batchSize, progress);
-        this.connection = connection;
+    TableLoader(int batchSize, LoadProgress progress) {
+        checkTableLoader(batchSize, progress);
         this.batchSize = batchSize;
         this.progress = progress;
     }
 
+    /**
+     * @throws TableWithoutPrimaryKeyException if the table has files but no primary key
+     */
     TableStats load(TableSchema table, List<Path> paths)
             throws SQLException, IOException, MissingCsvHeaderException, DuplicateCsvColumnException,
             UnterminatedQuotedFieldException, RowWiderThanHeaderException, RowNarrowerThanHeaderException,
@@ -41,15 +41,17 @@ final class TableLoader {
             progress.noFiles(table.name);
             return stats;
         }
-        CsvFileLoader fileLoader = new CsvFileLoader(connection, batchSize, table, stats);
+        if (table.primaryKey.isEmpty()) {
+            throw new TableWithoutPrimaryKeyException();
+        }
+        CsvFileLoader fileLoader = new CsvFileLoader(batchSize, table, stats);
         for (Path path : paths) {
             loadFile(fileLoader, table, path);
         }
         return stats;
     }
 
-    private static void checkTableLoader(Connection connection, int batchSize, LoadProgress progress) {
-        Preconditions.checkNotNull(connection, "TableLoader: connection must not be null");
+    private static void checkTableLoader(int batchSize, LoadProgress progress) {
         Preconditions.checkArgument(batchSize > 0, "TableLoader: batchSize must be positive");
         Preconditions.checkNotNull(progress, "TableLoader: progress must not be null");
     }
@@ -57,7 +59,7 @@ final class TableLoader {
     private void loadFile(CsvFileLoader fileLoader, TableSchema table, Path path)
             throws SQLException, IOException, MissingCsvHeaderException, DuplicateCsvColumnException,
             UnterminatedQuotedFieldException, RowWiderThanHeaderException, RowNarrowerThanHeaderException,
-            UnknownCsvColumnException, MissingRequiredCsvColumnException, TableWithoutPrimaryKeyException {
+            UnknownCsvColumnException, MissingRequiredCsvColumnException {
         Stopwatch stopwatch = Stopwatch.start();
         long rows = fileLoader.load(path);
         progress.fileLoaded(table.name, path, rows, stopwatch.elapsedSeconds());

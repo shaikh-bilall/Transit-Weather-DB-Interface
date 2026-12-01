@@ -1,8 +1,8 @@
-package transitWeatherProject.utils;
+package transitWeatherProject.persistence.sqlite;
 
 import java.sql.SQLException;
 
-public final class SqliteMessages {
+final class SqliteMessages {
 
     private SqliteMessages() {
     }

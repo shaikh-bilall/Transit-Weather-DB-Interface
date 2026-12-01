@@ -1,4 +1,4 @@
-package transitWeatherProject.schema;
+package transitWeatherProject.persistence.sqlite;
 
 import com.google.common.base.Preconditions;
 import java.sql.Connection;
@@ -6,38 +6,31 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import transitWeatherProject.logic.domain.TableSchema;
-import transitWeatherProject.schema.exceptions.ForeignKeyCycleException;
-import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
+import transitWeatherProject.persistence.Catalogue;
 
-/**
- * Reads every user table from SQLite's catalog.
- */
-public final class SchemaReader {
+final class SqliteCatalogue implements Catalogue {
 
     private static final String USER_TABLES_QUERY =
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid";
 
-    private SchemaReader() {
+    private final Connection connection;
+
+    SqliteCatalogue(Connection connection) {
+        Preconditions.checkNotNull(connection, "SqliteCatalogue: connection must not be null");
+        this.connection = connection;
     }
 
-    /**
-     * @throws ForeignKeyToMissingTableException if a foreign key references a table the database doesn't have
-     * @throws ForeignKeyCycleException if the foreign keys form a cycle
-     */
-    public static List<TableSchema> readParentsFirst(Connection connection)
-            throws SQLException, ForeignKeyToMissingTableException, ForeignKeyCycleException {
-        Preconditions.checkNotNull(connection, "SchemaReader.readParentsFirst: connection must not be null");
-        Map<String, TableSchema> tables = new LinkedHashMap<>();
+    @Override
+    public List<TableSchema> tables() throws SQLException {
+        List<TableSchema> tables = new ArrayList<>();
         try (Statement st = connection.createStatement()) {
             for (String name : listTableNames(st)) {
-                tables.put(name, readTable(st, name));
+                tables.add(readTable(st, name));
             }
         }
-        return DependencyOrder.parentsFirst(tables);
+        return tables;
     }
 
     private static List<String> listTableNames(Statement st) throws SQLException {
