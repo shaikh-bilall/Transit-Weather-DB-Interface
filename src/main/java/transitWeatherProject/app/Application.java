@@ -3,13 +3,6 @@ package transitWeatherProject.app;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
-import transitWeatherProject.csv.exceptions.DuplicateCsvColumnException;
-import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
-import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
-import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
-import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
-import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
-import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 import transitWeatherProject.logic.domain.Load;
 import transitWeatherProject.logic.domain.PreparedQuery;
 import transitWeatherProject.logic.domain.QueryEntry;
@@ -25,6 +18,13 @@ import transitWeatherProject.logic.exceptions.ValueNotADateException;
 import transitWeatherProject.logic.exceptions.ValueNotADecimalNumberException;
 import transitWeatherProject.logic.exceptions.ValueNotATimeException;
 import transitWeatherProject.logic.exceptions.ValueNotAWholeNumberException;
+import transitWeatherProject.logic.load.csv.exceptions.DuplicateCsvColumnException;
+import transitWeatherProject.logic.load.csv.exceptions.MissingCsvHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.RowNarrowerThanHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.RowWiderThanHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.UnterminatedQuotedFieldException;
+import transitWeatherProject.logic.load.datafiles.exceptions.MissingDbDirectoryException;
+import transitWeatherProject.logic.load.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 
 /**
  * What a person can do with the database: run a predefined query or browse a table

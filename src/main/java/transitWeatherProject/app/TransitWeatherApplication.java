@@ -4,13 +4,6 @@ import com.google.common.base.Preconditions;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
-import transitWeatherProject.csv.exceptions.DuplicateCsvColumnException;
-import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
-import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
-import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
-import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
-import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
-import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 import transitWeatherProject.logic.LoadLogic;
 import transitWeatherProject.logic.QueryLogic;
 import transitWeatherProject.logic.domain.Load;
@@ -28,6 +21,13 @@ import transitWeatherProject.logic.exceptions.ValueNotADateException;
 import transitWeatherProject.logic.exceptions.ValueNotADecimalNumberException;
 import transitWeatherProject.logic.exceptions.ValueNotATimeException;
 import transitWeatherProject.logic.exceptions.ValueNotAWholeNumberException;
+import transitWeatherProject.logic.load.csv.exceptions.DuplicateCsvColumnException;
+import transitWeatherProject.logic.load.csv.exceptions.MissingCsvHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.RowNarrowerThanHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.RowWiderThanHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.UnterminatedQuotedFieldException;
+import transitWeatherProject.logic.load.datafiles.exceptions.MissingDbDirectoryException;
+import transitWeatherProject.logic.load.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 
 public final class TransitWeatherApplication implements Application {
 

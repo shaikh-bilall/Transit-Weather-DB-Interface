@@ -1,4 +1,4 @@
-package transitWeatherProject.datafiles;
+package transitWeatherProject.logic.load.datafiles;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,8 +10,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
-import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
+import transitWeatherProject.logic.load.datafiles.exceptions.MissingDbDirectoryException;
+import transitWeatherProject.logic.load.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 
 class TableFilesTest {
 

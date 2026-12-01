@@ -21,7 +21,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
 import transitWeatherProject.logic.domain.ForeignKeyCleanupStep;
 import transitWeatherProject.logic.domain.IndexStep;
 import transitWeatherProject.logic.domain.Load;
@@ -32,6 +31,7 @@ import transitWeatherProject.logic.exceptions.ForeignKeyToMissingTableException;
 import transitWeatherProject.logic.exceptions.MissingRequiredCsvColumnException;
 import transitWeatherProject.logic.exceptions.TableWithoutPrimaryKeyException;
 import transitWeatherProject.logic.exceptions.UnknownCsvColumnException;
+import transitWeatherProject.logic.load.datafiles.exceptions.MissingDbDirectoryException;
 import transitWeatherProject.persistence.Persistence;
 import transitWeatherProject.persistence.sqlite.SqliteDatabase;
 

@@ -1,4 +1,4 @@
-package transitWeatherProject.csv.exceptions;
+package transitWeatherProject.logic.load.csv.exceptions;
 
 /**
  * Thrown when a CSV file ends inside a quoted field.

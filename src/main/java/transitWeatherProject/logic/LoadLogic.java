@@ -2,19 +2,19 @@ package transitWeatherProject.logic;
 
 import java.io.IOException;
 import java.sql.SQLException;
-import transitWeatherProject.csv.exceptions.DuplicateCsvColumnException;
-import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
-import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
-import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
-import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
-import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
-import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 import transitWeatherProject.logic.domain.Load;
 import transitWeatherProject.logic.exceptions.ForeignKeyCycleException;
 import transitWeatherProject.logic.exceptions.ForeignKeyToMissingTableException;
 import transitWeatherProject.logic.exceptions.MissingRequiredCsvColumnException;
 import transitWeatherProject.logic.exceptions.TableWithoutPrimaryKeyException;
 import transitWeatherProject.logic.exceptions.UnknownCsvColumnException;
+import transitWeatherProject.logic.load.csv.exceptions.DuplicateCsvColumnException;
+import transitWeatherProject.logic.load.csv.exceptions.MissingCsvHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.RowNarrowerThanHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.RowWiderThanHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.UnterminatedQuotedFieldException;
+import transitWeatherProject.logic.load.datafiles.exceptions.MissingDbDirectoryException;
+import transitWeatherProject.logic.load.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 
 /**
  * Emptying the database and filling it from the pipeline's CSV files.

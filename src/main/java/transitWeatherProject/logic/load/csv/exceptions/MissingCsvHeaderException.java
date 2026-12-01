@@ -1,4 +1,4 @@
-package transitWeatherProject.csv.exceptions;
+package transitWeatherProject.logic.load.csv.exceptions;
 
 /**
  * Thrown when a CSV file has no header row.

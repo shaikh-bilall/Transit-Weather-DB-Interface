@@ -1,21 +1,21 @@
-package transitWeatherProject.logic;
+package transitWeatherProject.logic.load;
 
 import com.google.common.base.Preconditions;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Optional;
-import transitWeatherProject.csv.CsvReader;
-import transitWeatherProject.csv.exceptions.DuplicateCsvColumnException;
-import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
-import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
-import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
-import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
 import transitWeatherProject.logic.domain.InsertBatch;
 import transitWeatherProject.logic.domain.TableSchema;
 import transitWeatherProject.logic.domain.TableStats;
 import transitWeatherProject.logic.exceptions.MissingRequiredCsvColumnException;
 import transitWeatherProject.logic.exceptions.UnknownCsvColumnException;
+import transitWeatherProject.logic.load.csv.CsvReader;
+import transitWeatherProject.logic.load.csv.exceptions.DuplicateCsvColumnException;
+import transitWeatherProject.logic.load.csv.exceptions.MissingCsvHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.RowNarrowerThanHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.RowWiderThanHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.UnterminatedQuotedFieldException;
 
 final class CsvFileLoader {
 

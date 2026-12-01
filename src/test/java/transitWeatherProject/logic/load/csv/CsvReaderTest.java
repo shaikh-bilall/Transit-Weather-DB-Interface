@@ -1,4 +1,4 @@
-package transitWeatherProject.csv;
+package transitWeatherProject.logic.load.csv;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,11 +12,11 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import transitWeatherProject.csv.exceptions.DuplicateCsvColumnException;
-import transitWeatherProject.csv.exceptions.MissingCsvHeaderException;
-import transitWeatherProject.csv.exceptions.RowNarrowerThanHeaderException;
-import transitWeatherProject.csv.exceptions.RowWiderThanHeaderException;
-import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
+import transitWeatherProject.logic.load.csv.exceptions.DuplicateCsvColumnException;
+import transitWeatherProject.logic.load.csv.exceptions.MissingCsvHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.RowNarrowerThanHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.RowWiderThanHeaderException;
+import transitWeatherProject.logic.load.csv.exceptions.UnterminatedQuotedFieldException;
 
 class CsvReaderTest {
 

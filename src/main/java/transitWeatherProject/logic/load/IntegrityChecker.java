@@ -1,4 +1,4 @@
-package transitWeatherProject.logic;
+package transitWeatherProject.logic.load;
 
 import com.google.common.base.Preconditions;
 import java.sql.SQLException;
@@ -19,16 +19,16 @@ import transitWeatherProject.persistence.RowStore;
  * wait until it commits, so a deleted parent's children are deleted in turn before
  * then. The commit fails if any row it orphaned is left behind.
  */
-final class IntegrityChecker {
+public final class IntegrityChecker {
 
     private final RowStore rows;
 
-    IntegrityChecker(RowStore rows) {
+    public IntegrityChecker(RowStore rows) {
         Preconditions.checkNotNull(rows, "IntegrityChecker: rows must not be null");
         this.rows = rows;
     }
 
-    void removeViolations(List<TableSchema> tables, Map<String, TableStats> stats) throws SQLException {
+    public void removeViolations(List<TableSchema> tables, Map<String, TableStats> stats) throws SQLException {
         Preconditions.checkNotNull(tables, "IntegrityChecker.removeViolations: tables must not be null");
         Preconditions.checkNotNull(stats, "IntegrityChecker.removeViolations: stats must not be null");
         Map<String, TableSchema> byName = indexByName(tables);

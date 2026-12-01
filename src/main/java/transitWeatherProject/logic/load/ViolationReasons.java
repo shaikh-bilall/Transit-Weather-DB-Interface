@@ -1,4 +1,4 @@
-package transitWeatherProject.logic;
+package transitWeatherProject.logic.load;
 
 import transitWeatherProject.logic.domain.ForeignKey;
 import transitWeatherProject.logic.domain.TableSchema;

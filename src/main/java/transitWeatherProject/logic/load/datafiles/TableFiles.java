@@ -1,4 +1,4 @@
-package transitWeatherProject.datafiles;
+package transitWeatherProject.logic.load.datafiles;
 
 import com.google.common.base.Preconditions;
 import java.io.IOException;
@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import transitWeatherProject.datafiles.exceptions.MissingDbDirectoryException;
-import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsException;
+import transitWeatherProject.logic.load.datafiles.exceptions.MissingDbDirectoryException;
+import transitWeatherProject.logic.load.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 
 /**
  * Finds the CSV files for each table under the pipeline's {@code data/db/} directory.

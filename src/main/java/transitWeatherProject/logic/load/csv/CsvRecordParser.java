@@ -1,4 +1,4 @@
-package transitWeatherProject.csv;
+package transitWeatherProject.logic.load.csv;
 
 import com.google.common.base.Preconditions;
 import java.io.BufferedReader;
@@ -8,7 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
+import transitWeatherProject.logic.load.csv.exceptions.UnterminatedQuotedFieldException;
 
 /**
  * Splits a file into RFC 4180 records: quoted fields may contain commas, doubled

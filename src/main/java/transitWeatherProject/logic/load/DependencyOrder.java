@@ -1,4 +1,4 @@
-package transitWeatherProject.logic;
+package transitWeatherProject.logic.load;
 
 import com.google.common.base.Preconditions;
 import java.util.ArrayList;
@@ -11,7 +11,7 @@ import transitWeatherProject.logic.domain.TableSchema;
 import transitWeatherProject.logic.exceptions.ForeignKeyCycleException;
 import transitWeatherProject.logic.exceptions.ForeignKeyToMissingTableException;
 
-final class DependencyOrder {
+public final class DependencyOrder {
 
     private DependencyOrder() {
     }
@@ -20,7 +20,7 @@ final class DependencyOrder {
      * @throws ForeignKeyToMissingTableException if a foreign key references a table that isn't in the list
      * @throws ForeignKeyCycleException if the foreign keys form a cycle
      */
-    static List<TableSchema> parentsFirst(List<TableSchema> unordered)
+    public static List<TableSchema> parentsFirst(List<TableSchema> unordered)
             throws ForeignKeyToMissingTableException, ForeignKeyCycleException {
         Preconditions.checkNotNull(unordered, "DependencyOrder.parentsFirst: unordered must not be null");
         Map<String, TableSchema> tables = new LinkedHashMap<>();

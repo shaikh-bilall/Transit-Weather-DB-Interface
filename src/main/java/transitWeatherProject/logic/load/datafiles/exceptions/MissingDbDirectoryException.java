@@ -1,4 +1,4 @@
-package transitWeatherProject.datafiles.exceptions;
+package transitWeatherProject.logic.load.datafiles.exceptions;
 
 /**
  * Thrown when the data directory has no db folder.
