@@ -1,7 +1,7 @@
 package transitWeatherProject.loader;
 
-import transitWeatherProject.schema.ForeignKey;
-import transitWeatherProject.schema.TableSchema;
+import transitWeatherProject.logic.domain.ForeignKey;
+import transitWeatherProject.logic.domain.TableSchema;
 
 final class ViolationReasons {
 

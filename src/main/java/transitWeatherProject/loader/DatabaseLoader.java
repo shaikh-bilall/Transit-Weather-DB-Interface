@@ -19,8 +19,8 @@ import transitWeatherProject.datafiles.exceptions.SingleFileAndMonthlyShardsExce
 import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
 import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
 import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
+import transitWeatherProject.logic.domain.TableSchema;
 import transitWeatherProject.schema.SchemaReader;
-import transitWeatherProject.schema.TableSchema;
 import transitWeatherProject.schema.exceptions.ForeignKeyCycleException;
 import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
 import transitWeatherProject.utils.SqlStatements;

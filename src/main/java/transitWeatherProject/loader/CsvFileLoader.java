@@ -15,7 +15,7 @@ import transitWeatherProject.csv.exceptions.UnterminatedQuotedFieldException;
 import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
 import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
 import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
-import transitWeatherProject.schema.TableSchema;
+import transitWeatherProject.logic.domain.TableSchema;
 
 final class CsvFileLoader {
 

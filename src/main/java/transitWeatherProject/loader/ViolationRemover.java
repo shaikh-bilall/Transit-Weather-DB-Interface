@@ -10,7 +10,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
-import transitWeatherProject.schema.TableSchema;
+import transitWeatherProject.logic.domain.TableSchema;
 
 final class ViolationRemover {
 

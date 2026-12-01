@@ -5,8 +5,8 @@ import static transitWeatherProject.utils.SqlIdentifiers.quote;
 import com.google.common.base.Preconditions;
 import java.util.ArrayList;
 import java.util.List;
-import transitWeatherProject.schema.ForeignKey;
-import transitWeatherProject.schema.TableSchema;
+import transitWeatherProject.logic.domain.ForeignKey;
+import transitWeatherProject.logic.domain.TableSchema;
 
 /**
  * A SQL condition on a child table's rows whose foreign key has every column set but

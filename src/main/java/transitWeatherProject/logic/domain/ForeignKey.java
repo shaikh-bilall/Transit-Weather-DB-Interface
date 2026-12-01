@@ -1,4 +1,4 @@
-package transitWeatherProject.schema;
+package transitWeatherProject.logic.domain;
 
 import com.google.common.base.Preconditions;
 import java.util.List;

@@ -5,7 +5,7 @@ import java.util.List;
 import transitWeatherProject.csv.CsvReader;
 import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
 import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
-import transitWeatherProject.schema.TableSchema;
+import transitWeatherProject.logic.domain.TableSchema;
 
 final class HeaderValidator {
 

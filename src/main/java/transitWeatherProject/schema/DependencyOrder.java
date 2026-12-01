@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import transitWeatherProject.logic.domain.TableSchema;
 import transitWeatherProject.schema.exceptions.ForeignKeyCycleException;
 import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
 

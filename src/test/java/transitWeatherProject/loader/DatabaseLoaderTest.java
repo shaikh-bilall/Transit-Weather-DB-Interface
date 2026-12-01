@@ -17,18 +17,18 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import transitWeatherProject.database.SchemaManager;
 import transitWeatherProject.database.SqliteConnections;
 import transitWeatherProject.datafiles.TableFiles;
 import transitWeatherProject.loader.exceptions.MissingRequiredCsvColumnException;
 import transitWeatherProject.loader.exceptions.UnknownCsvColumnException;
-import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
+import transitWeatherProject.logic.domain.TableSchema;
 import transitWeatherProject.schema.SchemaReader;
-import transitWeatherProject.schema.TableSchema;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
 
 /** Loads small, schema-shaped data/db/ fixtures into a fresh SQLite file. */
 class DatabaseLoaderTest {

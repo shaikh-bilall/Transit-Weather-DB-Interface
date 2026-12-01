@@ -8,7 +8,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
-import transitWeatherProject.schema.TableSchema;
+import transitWeatherProject.logic.domain.TableSchema;
 import transitWeatherProject.utils.SqliteMessages;
 
 /**

@@ -7,7 +7,7 @@ import com.google.common.base.Preconditions;
 import java.util.Collections;
 import java.util.List;
 import transitWeatherProject.loader.exceptions.TableWithoutPrimaryKeyException;
-import transitWeatherProject.schema.TableSchema;
+import transitWeatherProject.logic.domain.TableSchema;
 
 final class InsertSql {
 

@@ -8,8 +8,8 @@ import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import transitWeatherProject.schema.ForeignKey;
-import transitWeatherProject.schema.TableSchema;
+import transitWeatherProject.logic.domain.ForeignKey;
+import transitWeatherProject.logic.domain.TableSchema;
 import transitWeatherProject.utils.SqlStatements;
 import transitWeatherProject.utils.Transactions;
 

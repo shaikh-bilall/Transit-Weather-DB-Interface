@@ -3,7 +3,7 @@ package transitWeatherProject.loader;
 import com.google.common.base.Preconditions;
 import java.util.List;
 import java.util.Optional;
-import transitWeatherProject.schema.TableSchema;
+import transitWeatherProject.logic.domain.TableSchema;
 
 final class RowConverter {
 

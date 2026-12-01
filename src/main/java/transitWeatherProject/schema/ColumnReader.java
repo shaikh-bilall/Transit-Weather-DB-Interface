@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Predicate;
+import transitWeatherProject.logic.domain.TableColumns;
 
 final class ColumnReader {
 

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import transitWeatherProject.logic.domain.TableSchema;
 import transitWeatherProject.schema.exceptions.ForeignKeyCycleException;
 import transitWeatherProject.schema.exceptions.ForeignKeyToMissingTableException;
 
