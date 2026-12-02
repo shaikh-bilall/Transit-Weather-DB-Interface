@@ -44,3 +44,6 @@ data/
 ### the database file the loader creates ###
 TransitWeather.db
 TransitWeather.db-journal
+
+### SQL Server settings (they hold a password) ###
+sqlserver.properties

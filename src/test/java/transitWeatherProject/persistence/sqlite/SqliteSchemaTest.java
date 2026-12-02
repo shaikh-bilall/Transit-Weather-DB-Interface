@@ -66,11 +66,12 @@ class SqliteSchemaTest {
                 .filter(t -> t.name.equals("PassUp")).findFirst().orElseThrow();
         assertTrue(passUp.required.contains("PassUpID"));
         assertTrue(passUp.required.contains("Time"));
-        assertFalse(passUp.required.contains("RouteNumber"));
-        assertFalse(passUp.required.contains("NeighborhoodName"));
+        assertTrue(passUp.required.contains("RouteNumber"));
+        assertTrue(passUp.required.contains("NeighborhoodName"));
         TableSchema weather = tables().stream()
                 .filter(t -> t.name.equals("TimeAndWeather")).findFirst().orElseThrow();
         assertFalse(weather.required.contains("Category"), "Category is filled by the database");
+        assertTrue(weather.required.contains("SnowOnGround"));
     }
 
     @Test
@@ -102,7 +103,8 @@ class SqliteSchemaTest {
             "17:00:00,Peak", "18:00:00,Off-Peak", "23:00:00,Off-Peak"})
     void triggerClassifiesEachInsertedHour(String time, String expected) throws Exception {
         try (PreparedStatement insert = connection.prepareStatement(
-                "INSERT INTO TimeAndWeather (Date, Time) VALUES ('2023-09-01', ?)")) {
+                "INSERT INTO TimeAndWeather (Date, Time, Temperature, SnowOnGround, WindChill, Precipitation)"
+                        + " VALUES ('2023-09-01', ?, 0.0, 0.0, 0.0, 0.0)")) {
             insert.setString(1, time);
             insert.executeUpdate();
         }

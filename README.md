@@ -1,6 +1,6 @@
 # Transit & Weather Database
 
-This project creates the Winnipeg transit and weather database and fills it with the data prepared by [Transit-Weather-Data-Pipeline](../Transit-Weather-Data-Pipeline). It covers transit on-time performance, bus routes and stops, neighborhoods, pass-ups, and hourly weather. The database is a local SQLite file, and its tables are defined in `src/main/resources/schema.sql`.
+This project creates the Winnipeg transit and weather database and fills it with the data prepared by [Transit-Weather-Data-Pipeline](https://github.com/shaikh-bilall/Transit-Weather-Data-Pipeline). It covers transit on-time performance, bus routes and stops, neighborhoods, pass-ups, and hourly weather. The database is a local SQLite file, and its tables are defined in `src/main/resources/schema.sql`.
 
 ## Requirements and setup
 
@@ -72,7 +72,27 @@ Separate several settings with spaces, e.g. `"-Dexec.args=--db Test.db --data-di
 |-----------------|----------------------------------------------------------------------------------|
 | `--db`          | A different database file to open or create. Default `TransitWeather.db`.        |
 | `--data-dir`    | A different folder containing `db/`. Default `data`.                             |
+| `--sqlserver`   | Use SQL Server instead of SQLite, with the settings in the given file.           |
 | `--batch-size`  | Rows written per batch when loading. Default 50,000.                             |
+
+### Using the SQL Server database
+
+The application can use 3380's MS SQL Server database instead of the local SQLite file. Create a file named `sqlserver.properties` at the project root with these four lines, filling in your own userid and password:
+
+```properties
+server=uranium.cs.umanitoba.ca
+database=cs3380
+user=
+password=
+```
+
+Then start the application with:
+
+```powershell
+mvn compile exec:java "-Dexec.args=--sqlserver sqlserver.properties"
+```
+
+`sqlserver.properties` holds a password, so git ignores it; never commit it. Connecting needs the VPN or a campus network. Maven downloads Microsoft's SQL Server JDBC driver on the first build.
 
 ### Adding more data later
 

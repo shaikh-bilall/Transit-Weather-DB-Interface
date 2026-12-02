@@ -40,12 +40,14 @@ final class LoadScreen {
     private final Application app;
     private final Prompter prompter;
     private final PrintStream out;
+    private final Messages messages;
 
-    LoadScreen(Application app, Prompter prompter, PrintStream out) {
-        checkLoadScreen(app, prompter, out);
+    LoadScreen(Application app, Prompter prompter, PrintStream out, Messages messages) {
+        checkLoadScreen(app, prompter, out, messages);
         this.app = app;
         this.prompter = prompter;
         this.out = out;
+        this.messages = messages;
     }
 
     /**
@@ -61,9 +63,9 @@ final class LoadScreen {
             app.deleteAllData();
             out.println("All data was deleted. The tables are empty.");
         } catch (SQLException e) {
-            out.println("The database couldn't delete the data: " + e.getMessage());
+            messages.error("The database couldn't delete the data: " + e.getMessage());
         } catch (IOException e) {
-            out.println("The schema couldn't be read: " + e.getMessage());
+            messages.error("The schema couldn't be read: " + e.getMessage());
         }
     }
 
@@ -108,8 +110,7 @@ final class LoadScreen {
             out.printf("Finished in %.1f s.%n", stopwatch.elapsedSeconds());
             return Outcome.CONTINUE;
         } catch (MissingDbDirectoryException e) {
-            out.println("The data folder has no db folder, so nothing was loaded or deleted."
-                    + " Copy the pipeline's data/db/ folder into the data folder and start the application again.");
+            messages.error("The data folder has no db folder, so nothing changed. Copy data/db/ there and restart.");
             return Outcome.STOP;
         } catch (SingleFileAndMonthlyShardsException e) {
             return failed(reset, "A table has both a single CSV file and monthly files; keep one or the other.");
@@ -145,13 +146,13 @@ final class LoadScreen {
      * that adds data keeps what was there before.
      */
     private Outcome failed(boolean reset, String problem) {
-        out.println("The load stopped: " + problem);
+        messages.error("The load stopped: " + problem);
         if (reset) {
-            out.println("The earlier data was deleted, so the tables hold only the rows loaded before this point."
-                    + " Fix the problem and repopulate again.");
+            messages.error("The earlier data is gone; the tables hold only the rows loaded so far."
+                    + " Fix it and repopulate.");
         } else {
-            out.println("The rows already in the database, and those loaded before this point, were kept."
-                    + " Fix the problem and add the data again.");
+            messages.error("The rows already there and those loaded so far were kept."
+                    + " Fix it and add the data again.");
         }
         return Outcome.CONTINUE;
     }
@@ -165,9 +166,10 @@ final class LoadScreen {
         };
     }
 
-    private static void checkLoadScreen(Application app, Prompter prompter, PrintStream out) {
+    private static void checkLoadScreen(Application app, Prompter prompter, PrintStream out, Messages messages) {
         Preconditions.checkNotNull(app, "LoadScreen: app must not be null");
         Preconditions.checkNotNull(prompter, "LoadScreen: prompter must not be null");
         Preconditions.checkNotNull(out, "LoadScreen: out must not be null");
+        Preconditions.checkNotNull(messages, "LoadScreen: messages must not be null");
     }
 }

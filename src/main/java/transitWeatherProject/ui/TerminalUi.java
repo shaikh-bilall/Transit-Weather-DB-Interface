@@ -22,7 +22,8 @@ public final class TerminalUi {
             Each query asks for its parameters one at a time and shows the current value in brackets;
             press Enter to keep it. Dates are written YYYY-MM-DD and times HH:MM. A date range starts
             as the first and last date in the database. A text filter, such as a route number or a
-            neighbourhood, must match exactly; leave it blank to include everything.
+            neighbourhood, must match a value in the data exactly; leave it blank to include everything.
+            A value that can't be used, or could only match nothing, is explained and asked for again.
 
             Results show at most a fixed number of rows, and say so when more rows match; change the
             parameters to see others. A result with a single row is shown in full.
@@ -34,16 +35,18 @@ public final class TerminalUi {
     private final Application app;
     private final Prompter prompter;
     private final PrintStream out;
+    private final Messages messages;
     private final QueryScreen queries;
     private final LoadScreen loads;
 
     public TerminalUi(Application app, BufferedReader in, PrintStream out) {
         checkTerminalUi(app, in, out);
         this.app = app;
-        this.prompter = new Prompter(in, out);
         this.out = out;
-        this.queries = new QueryScreen(app, prompter, out);
-        this.loads = new LoadScreen(app, prompter, out);
+        this.messages = Messages.forOutput(out);
+        this.prompter = new Prompter(in, out, messages);
+        this.queries = new QueryScreen(app, prompter, out, messages);
+        this.loads = new LoadScreen(app, prompter, out, messages);
     }
 
     /**
@@ -68,15 +71,16 @@ public final class TerminalUi {
             app.createTablesIfMissing();
             return true;
         } catch (SQLException e) {
-            out.println("The database couldn't be opened: " + e.getMessage());
+            messages.error("The database couldn't be opened: " + e.getMessage());
         } catch (IOException e) {
-            out.println("The schema couldn't be read: " + e.getMessage());
+            messages.error("The schema couldn't be read: " + e.getMessage());
         }
         return false;
     }
 
     private boolean menu() throws IOException, InputClosedException {
-        while (true) {
+        int choice;
+        do {
             out.println();
             out.println("Main menu");
             out.println("  1. Run a predefined query");
@@ -86,9 +90,10 @@ public final class TerminalUi {
             out.println("  5. Add new data from the data folder");
             out.println("  6. Help");
             out.println("  0. Quit");
-            switch (prompter.choose(6)) {
+            choice = prompter.choose(6);
+            switch (choice) {
                 case 0 -> {
-                    return true;
+                    // Quit: the loop ends.
                 }
                 case 1 -> queries.show("Predefined queries", app.predefinedQueries());
                 case 2 -> queries.show("Tables", app.browseQueries());
@@ -108,7 +113,8 @@ public final class TerminalUi {
                     out.println(HELP);
                 }
             }
-        }
+        } while (choice != 0);
+        return true;
     }
 
     private static void checkTerminalUi(Application app, BufferedReader in, PrintStream out) {

@@ -2,6 +2,7 @@ package transitWeatherProject.logic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
@@ -19,6 +20,9 @@ import transitWeatherProject.logic.domain.ParameterType;
 import transitWeatherProject.logic.domain.PreparedQuery;
 import transitWeatherProject.logic.domain.QueryEntry;
 import transitWeatherProject.logic.domain.QueryResult;
+import transitWeatherProject.logic.exceptions.EndDateBeforeDataException;
+import transitWeatherProject.logic.exceptions.StartDateAfterDataException;
+import transitWeatherProject.logic.exceptions.ValueNotInDataException;
 import transitWeatherProject.persistence.Persistence;
 import transitWeatherProject.persistence.sqlite.SqliteDatabase;
 
@@ -44,11 +48,11 @@ class CatalogueQueriesTest {
         Persistence.use(database);
         database.schema().recreateTables();
         try (Statement st = database.connection().createStatement()) {
-            st.execute("INSERT INTO TimeAndWeather (Date, Time, Temperature, SnowOnGround, Precipitation) VALUES"
-                    + " ('2022-12-01', '08:00:00', -10.0, 4.0, 0.0),"
-                    + " ('2022-12-01', '19:00:00', -12.0, 4.0, 1.2),"
-                    + " ('2023-01-10', '08:00:00', -20.0, 0.0, 0.0),"
-                    + " ('2023-01-10', '09:00:00', -19.0, NULL, NULL)");
+            st.execute("INSERT INTO TimeAndWeather (Date, Time, Temperature, SnowOnGround, WindChill, Precipitation)"
+                    + " VALUES ('2022-12-01', '08:00:00', -10.0, 4.0, -17.0, 0.0),"
+                    + " ('2022-12-01', '19:00:00', -12.0, 4.0, -12.0, 1.2),"
+                    + " ('2023-01-10', '08:00:00', -20.0, 0.0, -28.0, 0.0),"
+                    + " ('2023-01-10', '09:00:00', -19.0, 0.0, -19.0, 0.0)");
             st.execute("INSERT INTO Neighborhood VALUES ('Central', 1, 'POLYGON EMPTY'), ('Quiet', 2, 'POLYGON EMPTY')");
             st.execute("INSERT INTO BusStop VALUES ('10001', 'Main at First', 49.9, -97.1, 'Central'),"
                     + " ('10002', 'Main at Second', 49.91, -97.1, 'Quiet')");
@@ -61,7 +65,7 @@ class CatalogueQueriesTest {
                     + " ('11', 'Downtown', '10001', '2023-01-10', '09:00:00', '09:10:00', 0)");
             st.execute("INSERT INTO PassUp VALUES"
                     + " (1, 'Full Bus Pass-Up', '2022-12-01', '08:15:00', '08:00:00', -97.1, 49.9, '11', 'Downtown', 'Central'),"
-                    + " (2, 'Full Bus Pass-Up', '2023-01-10', '08:30:00', '08:00:00', -97.2, 49.8, NULL, NULL, NULL)");
+                    + " (2, 'Full Bus Pass-Up', '2023-01-10', '08:30:00', '08:00:00', -97.2, 49.8, '11', 'Polo Park', 'Quiet')");
         }
         queries = new TransitWeatherQueryLogic(25);
     }
@@ -125,7 +129,7 @@ class CatalogueQueriesTest {
                 "No performance data"), neighbourhoods.rows().get(1));
 
         QueryResult passUps = queries.run(queries.prepare("Q11"));
-        assertEquals(List.of(List.of("Central", "1"), List.of("Unassigned", "1"), List.of("Quiet", "0")),
+        assertEquals(List.of(List.of("Central", "1"), List.of("Quiet", "1"), List.of("Unassigned", "0")),
                 passUps.rows());
     }
 
@@ -145,6 +149,19 @@ class CatalogueQueriesTest {
         QueryResult central = queries.run(queries.withInput(stops, 3, "Central"));
         assertEquals(1, central.rows().size());
         assertEquals("10001", central.rows().getFirst().get(2));
-        assertTrue(queries.run(queries.withInput(stops, 0, "99")).rows().isEmpty());
+        assertThrows(ValueNotInDataException.class, () -> queries.withInput(stops, 0, "99"));
+    }
+
+    @Test
+    void aValueThatCanOnlyMatchNothingIsRefused() throws Exception {
+        PreparedQuery weather = queries.prepare("Q08");
+        assertThrows(ValueNotInDataException.class, () -> queries.withInput(weather, 2, "peak"));
+        assertEquals("Peak", queries.withInput(weather, 2, "Peak").values().get(2));
+        assertEquals(List.of("Off-Peak", "Peak"), queries.knownValues(weather.parameters().get(2), 7));
+        PreparedQuery early = queries.withInput(weather, 0, "2010-01-01");
+        assertThrows(EndDateBeforeDataException.class, () -> queries.withInput(early, 1, "2011-01-01"));
+        PreparedQuery anyEnd = weather.withValue(1, null);
+        assertThrows(StartDateAfterDataException.class, () -> queries.withInput(anyEnd, 0, "2030-01-01"));
+        assertEquals(queries.dataEnd(weather.parameters().get(0), false), weather.values().get(0));
     }
 }

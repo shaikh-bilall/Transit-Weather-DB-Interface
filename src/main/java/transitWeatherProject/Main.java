@@ -9,21 +9,27 @@ import transitWeatherProject.app.Application;
 import transitWeatherProject.app.TransitWeatherApplication;
 import transitWeatherProject.config.Options;
 import transitWeatherProject.config.OptionsParser;
+import transitWeatherProject.config.SqlServerSettings;
 import transitWeatherProject.config.exceptions.BatchSizeNotANumberException;
 import transitWeatherProject.config.exceptions.InvalidPathArgumentException;
 import transitWeatherProject.config.exceptions.MissingArgumentValueException;
+import transitWeatherProject.config.exceptions.MissingSqlServerSettingException;
 import transitWeatherProject.config.exceptions.NonPositiveBatchSizeException;
 import transitWeatherProject.config.exceptions.UnknownArgumentException;
+import transitWeatherProject.config.exceptions.UnreadableSqlServerSettingsException;
 import transitWeatherProject.logic.TransitWeatherLoadLogic;
 import transitWeatherProject.logic.TransitWeatherQueryLogic;
 import transitWeatherProject.persistence.Database;
 import transitWeatherProject.persistence.Persistence;
+import transitWeatherProject.persistence.mssql.MssqlDatabase;
 import transitWeatherProject.persistence.sqlite.SqliteDatabase;
 import transitWeatherProject.ui.TerminalUi;
 
 /**
  * Starts the application. This is the one place that knows which database is in
  * use: it opens it, registers it, and builds each layer on top of the one below.
+ * The database is SQL Server when a settings file for it is given, and a local SQLite
+ * file otherwise.
  */
 public final class Main {
 
@@ -65,18 +71,35 @@ public final class Main {
     }
 
     private static boolean run(Options options) {
-        try (Database database = SqliteDatabase.open(options.database())) {
+        try (Database database = open(options)) {
             Persistence.use(database);
             Application app = new TransitWeatherApplication(new TransitWeatherQueryLogic(ROW_LIMIT),
                     new TransitWeatherLoadLogic(options.dataDir(), options.batchSize()));
             BufferedReader in = new BufferedReader(new InputStreamReader(System.in, Charset.defaultCharset()));
             return new TerminalUi(app, in, System.out).run();
+        } catch (UnreadableSqlServerSettingsException e) {
+            System.err.println("The SQL Server settings file couldn't be read.");
+        } catch (MissingSqlServerSettingException e) {
+            System.err.println("The SQL Server settings file must set server, database, user and password.");
         } catch (SQLException e) {
             System.err.println("The database couldn't be opened: " + e.getMessage());
         } catch (IOException e) {
             System.err.println("Input couldn't be read: " + e.getMessage());
         }
         return false;
+    }
+
+    /**
+     * @throws UnreadableSqlServerSettingsException if the SQL Server settings file can't be read
+     * @throws MissingSqlServerSettingException if the SQL Server settings file lacks a setting
+     */
+    private static Database open(Options options)
+            throws SQLException, IOException, UnreadableSqlServerSettingsException, MissingSqlServerSettingException {
+        if (options.sqlServerSettings().isEmpty()) {
+            return SqliteDatabase.open(options.database());
+        }
+        SqlServerSettings settings = SqlServerSettings.read(options.sqlServerSettings().get());
+        return MssqlDatabase.open(settings.server(), settings.database(), settings.user(), settings.password());
     }
 
     private static void exitWithUsage(String problem) {

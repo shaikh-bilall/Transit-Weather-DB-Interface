@@ -2,7 +2,6 @@ package transitWeatherProject.logic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -66,7 +65,7 @@ class LoadLogicTest {
     private void writeValidFixture() throws IOException {
         file("TimeAndWeather-2023-09.csv",
                 "Date,Time,Temperature,SnowOnGround,WindChill,Precipitation",
-                "2023-09-01,07:00:00,10.5,,,0.0",
+                "2023-09-01,07:00:00,10.5,0.0,10.5,0.0",
                 "2023-09-01,08:00:00,11.0,0.0,-2.0,1.5");
         file("Neighborhood.csv",
                 "Name,NeighborhoodID,Polygon",
@@ -90,7 +89,7 @@ class LoadLogicTest {
         file("PassUp-2023-09.csv",
                 "PassUpID,PassUpType,Date,PassUpTime,Time,Longitude,Latitude,RouteNumber,RouteDestination,NeighborhoodName",
                 "1,Full Bus Pass-Up,2023-09-01,08:15:00,08:00:00,-97.1,49.9,BLUE,Downtown,Central",
-                "2,Wheelchair User Pass-Up,2023-09-01,07:59:59,07:00:00,-97.2,49.8,,,");
+                "2,Wheelchair User Pass-Up,2023-09-01,07:59:59,07:00:00,-97.2,49.8,BLUE,Downtown,Central");
     }
 
     private Map<String, TableStats> load(int batchSize) throws Exception {
@@ -138,16 +137,15 @@ class LoadLogicTest {
     }
 
     @Test
-    void storesValuesWithTheSchemasTypesAndNulls() throws Exception {
+    void storesValuesWithTheSchemasTypes() throws Exception {
         load(50_000);
         assertEquals("text", text("SELECT typeof(StopNumber) FROM BusStop WHERE StopName LIKE 'Main%'"));
         assertEquals("00100", text("SELECT StopNumber FROM BusStop WHERE StopName LIKE 'Main%'"));
         assertEquals("Main, at Broadway", text("SELECT StopName FROM BusStop WHERE StopNumber = '00100'"));
         assertEquals("integer", text("SELECT typeof(Deviation) FROM Performance LIMIT 1"));
         assertEquals("real", text("SELECT typeof(Temperature) FROM TimeAndWeather LIMIT 1"));
-        assertEquals("null", text("SELECT typeof(SnowOnGround) FROM TimeAndWeather WHERE Time = '07:00:00'"));
-        assertNull(text("SELECT RouteNumber FROM PassUp WHERE PassUpID = 2"));
-        assertNull(text("SELECT NeighborhoodName FROM PassUp WHERE PassUpID = 2"));
+        assertEquals("real", text("SELECT typeof(SnowOnGround) FROM TimeAndWeather WHERE Time = '07:00:00'"));
+        assertEquals("Downtown", text("SELECT RouteDestination FROM PassUp WHERE PassUpID = 2"));
     }
 
     @Test
@@ -173,7 +171,7 @@ class LoadLogicTest {
         load(50_000);
         file("TimeAndWeather-2023-10.csv",
                 "Date,Time,Temperature,SnowOnGround,WindChill,Precipitation",
-                "2023-10-02,09:00:00,5.0,,,0.0");
+                "2023-10-02,09:00:00,5.0,0.0,5.0,0.0");
         file("Performance-2023-10.csv",
                 "RouteNumber,RouteDestination,StopNumber,Date,Time,ScheduledTime,Deviation",
                 "BLUE,Downtown,10001,2023-10-02,09:00:00,09:10:00,-30");
@@ -212,7 +210,7 @@ class LoadLogicTest {
         TableStats passUp = stats.get("PassUp");
         assertEquals(0, passUp.inserted);
         assertEquals(1, passUp.rejected().total());
-        assertTrue(passUp.rejected().byReason().keySet().iterator().next().startsWith("CHECK constraint failed"),
+        assertTrue(passUp.rejected().byReason().keySet().iterator().next().startsWith("NOT NULL constraint failed"),
                 passUp.rejected().byReason().toString());
 
         assertEquals(0, count("SELECT COUNT(*) FROM pragma_foreign_key_check"));
@@ -223,7 +221,7 @@ class LoadLogicTest {
         load(50_000);
         file("TimeAndWeather-2023-09.csv",
                 "Date,Time,Temperature,SnowOnGround,WindChill,Precipitation",
-                "2023-09-01,07:00:00,-3.0,2.0,,0.0",     // different values
+                "2023-09-01,07:00:00,-3.0,2.0,-3.0,0.0", // different values
                 "2023-09-01,08:00:00,11.0,0.0,-2.0,1.5"); // same values
         file("BusStop.csv",
                 "StopNumber,StopName,Latitude,Longitude,NeighborhoodName",
@@ -236,7 +234,7 @@ class LoadLogicTest {
         assertEquals(0, weather.inserted);
         assertEquals(2, weather.skippedExisting);
         assertEquals("10.5", text("SELECT Temperature FROM TimeAndWeather WHERE Time = '07:00:00'"));
-        assertNull(text("SELECT SnowOnGround FROM TimeAndWeather WHERE Time = '07:00:00'"));
+        assertEquals("0.0", text("SELECT SnowOnGround FROM TimeAndWeather WHERE Time = '07:00:00'"));
         assertEquals(2, count("SELECT COUNT(*) FROM TimeAndWeather"));
 
         TableStats stops = stats.get("BusStop");
@@ -310,8 +308,8 @@ class LoadLogicTest {
             st.execute("INSERT INTO StoppedAt VALUES ('BLUE', 'Downtown', '20000')");
             st.execute("INSERT INTO Performance VALUES ('BLUE', 'Downtown', '20000', '2023-09-01',"
                     + " '07:00:00', '07:10:00', 5)");
-            st.execute("INSERT INTO PassUp (PassUpID, PassUpType, Date, PassUpTime, Time, Longitude, Latitude)"
-                    + " VALUES (50, 'Full Bus Pass-Up', '2024-01-01', '08:15:00', '08:00:00', -97.1, 49.9)");
+            st.execute("INSERT INTO PassUp VALUES (50, 'Full Bus Pass-Up', '2024-01-01', '08:15:00',"
+                    + " '08:00:00', -97.1, 49.9, 'BLUE', 'Downtown', 'Central')");
             st.execute("PRAGMA foreign_keys = ON");
         }
 
@@ -350,14 +348,22 @@ class LoadLogicTest {
     }
 
     @Test
-    void acceptsColumnsInAnyOrderAndOmittedNullableColumns() throws Exception {
+    void acceptsColumnsInAnyOrder() throws Exception {
         file("TimeAndWeather-2023-09.csv",
-                "Temperature,Time,Date",
-                "10.5,07:00:00,2023-09-01",
-                "11.0,08:00:00,2023-09-01");
+                "Precipitation,WindChill,SnowOnGround,Temperature,Time,Date",
+                "0.4,8.0,0.0,10.5,07:00:00,2023-09-01",
+                "1.5,-2.0,0.0,11.0,08:00:00,2023-09-01");
         load(50_000);
         assertEquals("10.5", text("SELECT Temperature FROM TimeAndWeather WHERE Time = '07:00:00'"));
-        assertNull(text("SELECT Precipitation FROM TimeAndWeather WHERE Time = '07:00:00'"));
+        assertEquals("0.4", text("SELECT Precipitation FROM TimeAndWeather WHERE Time = '07:00:00'"));
+    }
+
+    @Test
+    void rejectsAFileMissingANotNullWeatherColumn() throws Exception {
+        file("TimeAndWeather-2023-09.csv",
+                "Temperature,Time,Date",
+                "10.5,07:00:00,2023-09-01");
+        assertThrows(MissingRequiredCsvColumnException.class, () -> load(50_000));
     }
 
     @Test

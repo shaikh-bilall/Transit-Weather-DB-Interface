@@ -46,8 +46,9 @@ class SqliteQueryStoreTest {
             st.execute("INSERT INTO Neighborhood VALUES ('North', 2, 'POLYGON EMPTY')");
             st.execute("INSERT INTO BusStop VALUES ('00100', 'Main', 49.9, -97.1, 'Central')");
             st.execute("INSERT INTO BusStop VALUES ('10001', 'Osborne', 49.87, -97.14, 'North')");
-            st.execute("INSERT INTO TimeAndWeather (Date, Time, Temperature) VALUES ('2023-09-01', '07:00:00', 10.5)");
-            st.execute("INSERT INTO TimeAndWeather (Date, Time, Temperature) VALUES ('2023-09-02', '08:00:00', 11.0)");
+            st.execute("INSERT INTO TimeAndWeather (Date, Time, Temperature, SnowOnGround, WindChill, Precipitation)"
+                    + " VALUES ('2023-09-01', '07:00:00', 10.5, 0.0, 10.5, 0.0),"
+                    + " ('2023-09-02', '08:00:00', 11.0, 0.0, 11.0, 0.0)");
         }
     }
 

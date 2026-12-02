@@ -7,18 +7,22 @@ import java.io.PrintStream;
 import transitWeatherProject.ui.exceptions.InputClosedException;
 
 /**
- * Reads what the person types, one line per answer. A menu choice is asked again
- * until it's one of the numbers shown.
+ * Reads what the person types, one line per answer. An answer that isn't one of
+ * those offered is explained at once and asked for again.
  */
 final class Prompter {
 
+    private static final int NOT_A_CHOICE = -1;
+
     private final BufferedReader in;
     private final PrintStream out;
+    private final Messages messages;
 
-    Prompter(BufferedReader in, PrintStream out) {
-        checkPrompter(in, out);
+    Prompter(BufferedReader in, PrintStream out, Messages messages) {
+        checkPrompter(in, out, messages);
         this.in = in;
         this.out = out;
+        this.messages = messages;
     }
 
     /**
@@ -41,33 +45,49 @@ final class Prompter {
      */
     int choose(int highest) throws IOException, InputClosedException {
         Preconditions.checkArgument(highest >= 0, "Prompter.choose: highest must not be negative");
-        while (true) {
-            int choice = number(ask("Choose 0-" + highest + ": "));
-            if (choice >= 0 && choice <= highest) {
-                return choice;
+        int choice;
+        boolean valid;
+        do {
+            choice = number(ask("Choose 0-" + highest + ": "));
+            valid = choice >= 0 && choice <= highest;
+            if (!valid) {
+                messages.error("That isn't one of the choices. Enter a number from 0 to " + highest + ".");
             }
-            out.println("Enter one of the numbers in the menu.");
-        }
+        } while (!valid);
+        return choice;
     }
 
     private static int number(String answer) {
         try {
             return Integer.parseInt(answer);
         } catch (NumberFormatException notANumber) {
-            return -1;
+            return NOT_A_CHOICE;
         }
     }
 
     /**
+     * Only yes or no is an answer, in any letter case; anything else is asked again,
+     * so a mistyped answer is never taken as either.
+     *
      * @throws InputClosedException if the input has ended
      */
     boolean confirm(String question) throws IOException, InputClosedException {
         Preconditions.checkNotNull(question, "Prompter.confirm: question must not be null");
-        return ask(question + " Type yes to continue: ").equalsIgnoreCase("yes");
+        String answer;
+        boolean valid;
+        do {
+            answer = ask(question + " Continue? (yes/no): ");
+            valid = answer.equalsIgnoreCase("yes") || answer.equalsIgnoreCase("no");
+            if (!valid) {
+                messages.error("Type yes or no.");
+            }
+        } while (!valid);
+        return answer.equalsIgnoreCase("yes");
     }
 
-    private static void checkPrompter(BufferedReader in, PrintStream out) {
+    private static void checkPrompter(BufferedReader in, PrintStream out, Messages messages) {
         Preconditions.checkNotNull(in, "Prompter: in must not be null");
         Preconditions.checkNotNull(out, "Prompter: out must not be null");
+        Preconditions.checkNotNull(messages, "Prompter: messages must not be null");
     }
 }

@@ -3,6 +3,7 @@ package transitWeatherProject.config;
 import com.google.common.base.Preconditions;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.Optional;
 import transitWeatherProject.config.exceptions.BatchSizeNotANumberException;
 import transitWeatherProject.config.exceptions.InvalidPathArgumentException;
 import transitWeatherProject.config.exceptions.MissingArgumentValueException;
@@ -12,12 +13,13 @@ import transitWeatherProject.config.exceptions.UnknownArgumentException;
 public final class OptionsParser {
 
     public static final String USAGE = "Usage: Main [--data-dir data] [--db TransitWeather.db]"
-            + " [--batch-size 50000]";
+            + " [--sqlserver sqlserver.properties] [--batch-size 50000]";
 
     private final String[] args;
     private int position;
     private Path dataDir = Options.DEFAULT_DATA_DIR;
     private Path database = Options.DEFAULT_DATABASE;
+    private Optional<Path> sqlServerSettings = Optional.empty();
     private int batchSize = Options.DEFAULT_BATCH_SIZE;
 
     private OptionsParser(String[] args) {
@@ -30,7 +32,7 @@ public final class OptionsParser {
      * @throws MissingArgumentValueException if an option that needs a value is the last argument
      * @throws BatchSizeNotANumberException if the batch size isn't a whole number
      * @throws NonPositiveBatchSizeException if the batch size is zero or negative
-     * @throws InvalidPathArgumentException if the data folder or database file isn't a valid path
+     * @throws InvalidPathArgumentException if the data folder, database file or settings file isn't a valid path
      */
     public static Options parse(String[] args)
             throws UnknownArgumentException, MissingArgumentValueException, BatchSizeNotANumberException,
@@ -60,6 +62,7 @@ public final class OptionsParser {
         switch (flag) {
             case "--data-dir" -> dataDir = path(nextValue());
             case "--db" -> database = path(nextValue());
+            case "--sqlserver" -> sqlServerSettings = Optional.of(path(nextValue()));
             case "--batch-size" -> batchSize = positiveInt(nextValue());
             default -> throw new UnknownArgumentException();
         }
@@ -95,6 +98,6 @@ public final class OptionsParser {
     }
 
     private Options options(boolean helpRequested) {
-        return new Options(dataDir, database, batchSize, helpRequested);
+        return new Options(dataDir, database, sqlServerSettings, batchSize, helpRequested);
     }
 }

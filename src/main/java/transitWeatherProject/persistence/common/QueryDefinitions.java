@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
+import transitWeatherProject.logic.domain.ColumnRef;
 import transitWeatherProject.logic.domain.ParameterSpec;
 import transitWeatherProject.logic.domain.ParameterType;
 import transitWeatherProject.utils.ClasspathResources;
@@ -79,7 +80,18 @@ public final class QueryDefinitions {
     private static ParameterSpec parameter(Properties spec, String name) {
         return new ParameterSpec(name, required(spec, name + ".label"),
                 ParameterType.valueOf(required(spec, name + ".type")),
-                number(spec, name + ".minimum"), number(spec, name + ".maximum"));
+                number(spec, name + ".minimum"), number(spec, name + ".maximum"), knownValues(spec, name));
+    }
+
+    private static Optional<ColumnRef> knownValues(Properties spec, String name) {
+        String column = spec.getProperty(name + ".values");
+        if (column == null) {
+            return Optional.empty();
+        }
+        String[] tableAndColumn = column.strip().split("\\.");
+        Preconditions.checkArgument(tableAndColumn.length == 2,
+                "QueryDefinitions.read: %s.values must be written Table.Column", name);
+        return Optional.of(new ColumnRef(tableAndColumn[0], tableAndColumn[1]));
     }
 
     private static Optional<BigDecimal> number(Properties spec, String key) {

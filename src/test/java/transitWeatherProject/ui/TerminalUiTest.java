@@ -80,9 +80,17 @@ class TerminalUiTest {
     void badMenuChoicesAndValuesAreExplainedAndAskedAgain() throws Exception {
         type("0\n");
         insertStop();
-        Session session = type("7\nabc\n2\n4\n\n99999\n0\n0\n");
-        assertTrue(session.output().contains("Enter one of the numbers in the menu."), session.output());
+        Session session = type("7\nabc\n2\n4\n\n99999\n\n0\n0\n");
+        assertTrue(session.output().contains("    That isn't one of the choices. Enter a number from 0 to 6."),
+                session.output());
+        assertTrue(session.output().contains("\"99999\" isn't in the data."), session.output());
+        assertTrue(session.output().contains("Running query..."), session.output());
+        assertFalse(session.output().contains("    Running query..."), session.output());
         assertTrue(session.finished());
+
+        Session category = type("1\n8\n\n\npeak\nPeak\n\n\n\n0\n0\n");
+        assertTrue(category.output().contains("\"peak\" isn't in the data. Choose one of: Off-Peak, Peak."),
+                category.output());
 
         Session dates = type("2\n6\n2023-02-30\n2023-01-01\n\n\n0\n0\n");
         assertTrue(dates.output().contains("That isn't a date."), dates.output());
@@ -105,7 +113,9 @@ class TerminalUiTest {
     void deletingNeedsAYes() throws Exception {
         type("0\n");
         insertStop();
-        type("3\nno\n0\n");
+        Session unclear = type("3\ny\nno\n0\n");
+        assertTrue(unclear.output().contains("    Type yes or no."), unclear.output());
+        assertTrue(unclear.output().contains("Nothing was deleted."), unclear.output());
         assertEquals(1, rows("BusStop"));
         Session session = type("3\nyes\n0\n");
         assertTrue(session.output().contains("All data was deleted."), session.output());
@@ -137,7 +147,7 @@ class TerminalUiTest {
         writeConflictingFiles();
         Session session = type("4\nyes\n0\n");
         assertTrue(session.finished());
-        assertTrue(session.output().contains("The earlier data was deleted"), session.output());
+        assertTrue(session.output().contains("The earlier data is gone"), session.output());
         assertFalse(session.output().contains("were kept"), session.output());
         assertEquals(0, rows("BusStop"));
     }
@@ -151,6 +161,20 @@ class TerminalUiTest {
         assertTrue(session.output().contains("were kept"), session.output());
         assertFalse(session.output().contains("deleted"), session.output());
         assertEquals(1, rows("BusStop"));
+    }
+
+    @Test
+    void anErrorIsOneIndentedLineAndRedOnlyInATerminal() {
+        String message = Messages.oneLine("The database said:\n  something went wrong " + "x".repeat(200));
+        assertEquals(Messages.MAX_LENGTH - Messages.INDENT.length(), message.length());
+        assertTrue(message.startsWith("The database said: something went wrong x") && message.endsWith("..."));
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+        new Messages(out, true).error("That isn't a date.");
+        Messages.forOutput(out).error("Plain.");
+        assertEquals("\u001B[31m    That isn't a date.\u001B[0m" + System.lineSeparator() + "    Plain."
+                + System.lineSeparator(), bytes.toString(StandardCharsets.UTF_8));
     }
 
     @Test
