@@ -5,6 +5,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Optional;
 import transitWeatherProject.config.exceptions.BatchSizeNotANumberException;
+import transitWeatherProject.config.exceptions.ConflictingDatabaseOptionsException;
 import transitWeatherProject.config.exceptions.InvalidPathArgumentException;
 import transitWeatherProject.config.exceptions.MissingArgumentValueException;
 import transitWeatherProject.config.exceptions.NonPositiveBatchSizeException;
@@ -12,13 +13,13 @@ import transitWeatherProject.config.exceptions.UnknownArgumentException;
 
 public final class OptionsParser {
 
-    public static final String USAGE = "Usage: Main [--data-dir data] [--db TransitWeather.db]"
-            + " [--sqlserver sqlserver.properties] [--batch-size 50000]";
+    public static final String USAGE = "Usage: java -jar Transit-Weather-DB-Interface.jar"
+            + " [--sqlserver sqlserver.properties | --db TransitWeather.db] [--data-dir data] [--batch-size 50000]";
 
     private final String[] args;
     private int position;
     private Path dataDir = Options.DEFAULT_DATA_DIR;
-    private Path database = Options.DEFAULT_DATABASE;
+    private Optional<Path> sqliteDatabase = Optional.empty();
     private Optional<Path> sqlServerSettings = Optional.empty();
     private int batchSize = Options.DEFAULT_BATCH_SIZE;
 
@@ -33,21 +34,25 @@ public final class OptionsParser {
      * @throws BatchSizeNotANumberException if the batch size isn't a whole number
      * @throws NonPositiveBatchSizeException if the batch size is zero or negative
      * @throws InvalidPathArgumentException if the data folder, database file or settings file isn't a valid path
+     * @throws ConflictingDatabaseOptionsException if both --db and --sqlserver are given
      */
     public static Options parse(String[] args)
             throws UnknownArgumentException, MissingArgumentValueException, BatchSizeNotANumberException,
-            NonPositiveBatchSizeException, InvalidPathArgumentException {
+            NonPositiveBatchSizeException, InvalidPathArgumentException, ConflictingDatabaseOptionsException {
         return new OptionsParser(args).parseAll();
     }
 
     private Options parseAll()
             throws UnknownArgumentException, MissingArgumentValueException, BatchSizeNotANumberException,
-            NonPositiveBatchSizeException, InvalidPathArgumentException {
+            NonPositiveBatchSizeException, InvalidPathArgumentException, ConflictingDatabaseOptionsException {
         for (position = 0; position < args.length; position++) {
             if (isHelpFlag(args[position])) {
                 return options(true);
             }
             parseOption(args[position]);
+        }
+        if (sqliteDatabase.isPresent() && sqlServerSettings.isPresent()) {
+            throw new ConflictingDatabaseOptionsException();
         }
         return options(false);
     }
@@ -61,7 +66,7 @@ public final class OptionsParser {
             NonPositiveBatchSizeException, InvalidPathArgumentException {
         switch (flag) {
             case "--data-dir" -> dataDir = path(nextValue());
-            case "--db" -> database = path(nextValue());
+            case "--db" -> sqliteDatabase = Optional.of(path(nextValue()));
             case "--sqlserver" -> sqlServerSettings = Optional.of(path(nextValue()));
             case "--batch-size" -> batchSize = positiveInt(nextValue());
             default -> throw new UnknownArgumentException();
@@ -98,6 +103,7 @@ public final class OptionsParser {
     }
 
     private Options options(boolean helpRequested) {
-        return new Options(dataDir, database, sqlServerSettings, batchSize, helpRequested);
+        return new Options(dataDir, sqliteDatabase, sqlServerSettings.orElse(Options.DEFAULT_SQLSERVER_SETTINGS),
+                batchSize, helpRequested);
     }
 }

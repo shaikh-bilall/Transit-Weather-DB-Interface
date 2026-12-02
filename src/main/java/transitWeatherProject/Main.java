@@ -11,6 +11,7 @@ import transitWeatherProject.config.Options;
 import transitWeatherProject.config.OptionsParser;
 import transitWeatherProject.config.SqlServerSettings;
 import transitWeatherProject.config.exceptions.BatchSizeNotANumberException;
+import transitWeatherProject.config.exceptions.ConflictingDatabaseOptionsException;
 import transitWeatherProject.config.exceptions.InvalidPathArgumentException;
 import transitWeatherProject.config.exceptions.MissingArgumentValueException;
 import transitWeatherProject.config.exceptions.MissingSqlServerSettingException;
@@ -28,8 +29,8 @@ import transitWeatherProject.ui.TerminalUi;
 /**
  * Starts the application. This is the one place that knows which database is in
  * use: it opens it, registers it, and builds each layer on top of the one below.
- * The database is SQL Server when a settings file for it is given, and a local SQLite
- * file otherwise.
+ * The database is SQL Server, described by a settings file, unless a local SQLite file
+ * is given.
  */
 public final class Main {
 
@@ -58,7 +59,10 @@ public final class Main {
             exitWithUsage("--batch-size must be positive.");
             return;
         } catch (InvalidPathArgumentException e) {
-            exitWithUsage("--data-dir and --db must be valid paths.");
+            exitWithUsage("--data-dir, --db and --sqlserver must be valid paths.");
+            return;
+        } catch (ConflictingDatabaseOptionsException e) {
+            exitWithUsage("Use either --db or --sqlserver, not both.");
             return;
         }
         if (options.helpRequested()) {
@@ -78,9 +82,10 @@ public final class Main {
             BufferedReader in = new BufferedReader(new InputStreamReader(System.in, Charset.defaultCharset()));
             return new TerminalUi(app, in, System.out).run();
         } catch (UnreadableSqlServerSettingsException e) {
-            System.err.println("The SQL Server settings file couldn't be read.");
+            System.err.println(options.sqlServerSettings() + " couldn't be read. Create it as the README describes,"
+                    + " or use --db FILE for a local SQLite database.");
         } catch (MissingSqlServerSettingException e) {
-            System.err.println("The SQL Server settings file must set server, database, user and password.");
+            System.err.println(options.sqlServerSettings() + " must set server, database, user and password.");
         } catch (SQLException e) {
             System.err.println("The database couldn't be opened: " + e.getMessage());
         } catch (IOException e) {
@@ -95,10 +100,10 @@ public final class Main {
      */
     private static Database open(Options options)
             throws SQLException, IOException, UnreadableSqlServerSettingsException, MissingSqlServerSettingException {
-        if (options.sqlServerSettings().isEmpty()) {
-            return SqliteDatabase.open(options.database());
+        if (options.sqliteDatabase().isPresent()) {
+            return SqliteDatabase.open(options.sqliteDatabase().get());
         }
-        SqlServerSettings settings = SqlServerSettings.read(options.sqlServerSettings().get());
+        SqlServerSettings settings = SqlServerSettings.read(options.sqlServerSettings());
         return MssqlDatabase.open(settings.server(), settings.database(), settings.user(), settings.password());
     }
 

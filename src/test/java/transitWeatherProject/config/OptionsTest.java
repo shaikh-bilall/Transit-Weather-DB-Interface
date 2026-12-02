@@ -10,6 +10,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import transitWeatherProject.config.exceptions.BatchSizeNotANumberException;
+import transitWeatherProject.config.exceptions.ConflictingDatabaseOptionsException;
 import transitWeatherProject.config.exceptions.MissingArgumentValueException;
 import transitWeatherProject.config.exceptions.MissingSqlServerSettingException;
 import transitWeatherProject.config.exceptions.NonPositiveBatchSizeException;
@@ -22,20 +23,21 @@ class OptionsTest {
     Path dir;
 
     @Test
-    void defaultsToTheLocalSqliteFile() throws Exception {
+    void defaultsToSqlServerWithTheSettingsFileInTheCurrentFolder() throws Exception {
         Options options = OptionsParser.parse(new String[0]);
-        assertEquals(Options.DEFAULT_DATABASE, options.database());
-        assertEquals(Optional.empty(), options.sqlServerSettings());
+        assertEquals(Optional.empty(), options.sqliteDatabase());
+        assertEquals(Path.of("sqlserver.properties"), options.sqlServerSettings());
         assertEquals(Options.DEFAULT_BATCH_SIZE, options.batchSize());
     }
 
     @Test
     void readsEveryOption() throws Exception {
-        Options options = OptionsParser.parse(new String[] {"--data-dir", "d", "--db", "x.db", "--sqlserver",
-                "s.properties", "--batch-size", "10"});
+        Options options = OptionsParser.parse(new String[] {"--data-dir", "d", "--sqlserver", "s.properties",
+                "--batch-size", "10"});
         assertEquals(Path.of("d"), options.dataDir());
-        assertEquals(Path.of("x.db"), options.database());
-        assertEquals(Optional.of(Path.of("s.properties")), options.sqlServerSettings());
+        assertEquals(Path.of("s.properties"), options.sqlServerSettings());
+        assertEquals(Optional.of(Path.of("x.db")),
+                OptionsParser.parse(new String[] {"--db", "x.db"}).sqliteDatabase());
         assertEquals(10, options.batchSize());
         assertTrue(OptionsParser.parse(new String[] {"--help"}).helpRequested());
     }
@@ -44,6 +46,8 @@ class OptionsTest {
     void rejectsBadArguments() {
         assertThrows(UnknownArgumentException.class, () -> OptionsParser.parse(new String[] {"--reset"}));
         assertThrows(MissingArgumentValueException.class, () -> OptionsParser.parse(new String[] {"--sqlserver"}));
+        assertThrows(ConflictingDatabaseOptionsException.class,
+                () -> OptionsParser.parse(new String[] {"--db", "x.db", "--sqlserver", "s.properties"}));
         assertThrows(BatchSizeNotANumberException.class,
                 () -> OptionsParser.parse(new String[] {"--batch-size", "many"}));
         assertThrows(NonPositiveBatchSizeException.class,
