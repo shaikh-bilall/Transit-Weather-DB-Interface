@@ -1,41 +1,75 @@
 package transitWeatherProject.persistence.sqlite;
 
-import static transitWeatherProject.persistence.sqlite.SqlIdentifiers.quote;
-
 import com.google.common.base.Preconditions;
-import java.util.ArrayList;
-import java.util.List;
+
 import transitWeatherProject.logic.domain.ForeignKey;
 import transitWeatherProject.logic.domain.TableSchema;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import static transitWeatherProject.persistence.sqlite.SqlIdentifiers.quote;
+
 /**
- * A SQL condition on a child table's rows whose foreign key has every column set but
- * no matching parent row. A foreign key with a NULL column isn't checked, as in SQLite.
+ * The condition that matches a child table's rows with no parent row for a foreign key.
  */
 final class OrphanCondition {
 
+    // Prevents instantiation.
     private OrphanCondition() {
     }
 
-    static String of(TableSchema child, ForeignKey fk, TableSchema parent) {
-        checkOrphanCondition(child, fk, parent);
-        List<String> parentColumns = fk.referencedColumns(parent);
-        String childTable = quote(child.name);
-        String parentTable = quote(parent.name);
-        List<String> notNull = new ArrayList<>();
-        List<String> matches = new ArrayList<>();
-        for (int i = 0; i < fk.columns().size(); i++) {
-            String childColumn = childTable + "." + quote(fk.columns().get(i));
+    /**
+     * Returns the condition that matches a child table's rows with no parent row for a foreign key.
+     *
+     * @param child      the child table
+     * @param foreignKey the foreign key
+     * @param parent     the table the foreign key references
+     * @return the condition, as SQL
+     */
+    static String of(
+        final TableSchema child,
+        final ForeignKey foreignKey,
+        final TableSchema parent
+    ) {
+        checkOrphanCondition(
+            child,
+            foreignKey,
+            parent
+        );
+
+        final List<String> parentColumns = foreignKey.referencedColumns(parent);
+        final String childTable = quote(child.name);
+        final String parentTable = quote(parent.name);
+        final List<String> notNull = new ArrayList<>();
+        final List<String> matches = new ArrayList<>();
+        for (int i = 0; i < foreignKey.columns().size(); i++) {
+            final String childColumn = childTable + "." + quote(foreignKey.columns().get(i));
             notNull.add(childColumn + " IS NOT NULL");
             matches.add(parentTable + "." + quote(parentColumns.get(i)) + " = " + childColumn);
         }
+
         return String.join(" AND ", notNull) + " AND NOT EXISTS (SELECT 1 FROM " + parentTable + " WHERE "
-                + String.join(" AND ", matches) + ")";
+            + String.join(" AND ", matches) + ")";
     }
 
-    private static void checkOrphanCondition(TableSchema child, ForeignKey fk, TableSchema parent) {
-        Preconditions.checkNotNull(child, "OrphanCondition.of: child must not be null");
-        Preconditions.checkNotNull(fk, "OrphanCondition.of: fk must not be null");
-        Preconditions.checkNotNull(parent, "OrphanCondition.of: parent must not be null");
+    // Checks that both tables and the foreign key are given.
+    private static void checkOrphanCondition(
+        final TableSchema child,
+        final ForeignKey foreignKey,
+        final TableSchema parent
+    ) {
+        Preconditions.checkNotNull(
+            child,
+            "OrphanCondition.of: child must not be null"
+        );
+        Preconditions.checkNotNull(
+            foreignKey,
+            "OrphanCondition.of: foreignKey must not be null"
+        );
+        Preconditions.checkNotNull(
+            parent,
+            "OrphanCondition.of: parent must not be null"
+        );
     }
 }
