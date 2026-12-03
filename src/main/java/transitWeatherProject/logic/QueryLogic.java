@@ -1,8 +1,5 @@
 package transitWeatherProject.logic;
 
-import java.io.IOException;
-import java.sql.SQLException;
-import java.util.List;
 import transitWeatherProject.logic.domain.ParameterSpec;
 import transitWeatherProject.logic.domain.PreparedQuery;
 import transitWeatherProject.logic.domain.QueryEntry;
@@ -19,19 +16,46 @@ import transitWeatherProject.logic.exceptions.ValueNotATimeException;
 import transitWeatherProject.logic.exceptions.ValueNotAWholeNumberException;
 import transitWeatherProject.logic.exceptions.ValueNotInDataException;
 
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.List;
+
 /**
- * Predefined queries and table browsing. Every query is prepared and bound, so
- * nothing a person enters becomes part of the SQL.
+ * Predefined queries and table browsing.
  */
 public interface QueryLogic {
 
-    List<QueryEntry> predefinedQueries() throws IOException;
-
-    List<QueryEntry> browseQueries() throws IOException;
-
-    PreparedQuery prepare(String queryId) throws SQLException, IOException;
+    /**
+     * @return the predefined queries, in menu order
+     */
+    List<QueryEntry> predefinedQueries()
+        throws IOException;
 
     /**
+     * @return the queries that browse each table, in menu order
+     */
+    List<QueryEntry> browseQueries()
+        throws IOException;
+
+    /**
+     * Prepares a query with its default values.
+     *
+     * @param queryId the query's identifier
+     * @return the query, ready to run
+     */
+    PreparedQuery prepare(
+        final String queryId
+    )
+        throws SQLException,
+        IOException;
+
+    /**
+     * Sets one parameter of a query from what the user typed.
+     *
+     * @param query     the query
+     * @param parameter the zero-based index of the parameter
+     * @param input     what the user typed
+     * @return a new query with the parameter set
      * @throws ValueNotADateException if the parameter is a date and the input isn't one
      * @throws ValueNotATimeException if the parameter is a time and the input isn't one
      * @throws ValueNotAWholeNumberException if the parameter is an integer and the input isn't one
@@ -44,18 +68,58 @@ public interface QueryLogic {
      * @throws StartDateAfterDataException if the first date is after the last date in the data
      * @throws EndDateBeforeDataException if the last date is before the first date in the data
      */
-    PreparedQuery withInput(PreparedQuery query, int parameter, String input)
-            throws SQLException, ValueNotADateException, ValueNotATimeException, ValueNotAWholeNumberException,
-            ValueNotADecimalNumberException, ValueBelowMinimumException, ValueAboveMaximumException,
-            StartDateAfterEndDateException, EndDateBeforeStartDateException, ValueNotInDataException,
-            StartDateAfterDataException, EndDateBeforeDataException;
+    PreparedQuery withInput(
+        final PreparedQuery query,
+        final int parameter,
+        final String input
+    )
+        throws SQLException,
+        ValueNotADateException,
+        ValueNotATimeException,
+        ValueNotAWholeNumberException,
+        ValueNotADecimalNumberException,
+        ValueBelowMinimumException,
+        ValueAboveMaximumException,
+        StartDateAfterEndDateException,
+        EndDateBeforeStartDateException,
+        ValueNotInDataException,
+        StartDateAfterDataException,
+        EndDateBeforeDataException;
 
+    /**
+     * Lists the values a text parameter may take.
+     *
+     * @param parameter the parameter
+     * @param limit     the most values to list
+     * @return the values, in order
+     */
+    List<String> knownValues(
+        final ParameterSpec parameter,
+        final int limit
+    )
+        throws SQLException;
 
-    /** The values a parameter's text may take, in order, at most {@code limit} of them. */
-    List<String> knownValues(ParameterSpec parameter, int limit) throws SQLException;
+    /**
+     * Finds the first or last date in the data for a date parameter.
+     *
+     * @param parameter the parameter
+     * @param last      {@code true} for the last date, {@code false} for the first
+     * @return the date, or {@code null} if the data has none
+     */
+    Object dataEnd(
+        final ParameterSpec parameter,
+        final boolean last
+    )
+        throws SQLException;
 
-    /** The first or last of a date parameter's dates in the data, or null when there are none. */
-    Object dataEnd(ParameterSpec parameter, boolean last) throws SQLException;
-
-    QueryResult run(PreparedQuery query) throws SQLException;
+    /**
+     * Runs a query.
+     *
+     * @param query the query, with its current values
+     * @return the first rows of its result
+     */
+    QueryResult run(
+        final PreparedQuery query
+    )
+        throws SQLException;
 }
