@@ -1,87 +1,181 @@
 package transitWeatherProject.persistence.common;
 
 import com.google.common.base.Preconditions;
-import java.util.ArrayList;
-import java.util.List;
+
 import transitWeatherProject.logic.domain.PreparedQuery;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Query files name their placeholders ({@code :StartDate}, and {@code :RowLimit} for
- * the row limit), so the order in which values are bound follows from the SQL and
- * never has to be written out by hand. A name may appear more than once.
+ * Turns SQL with named placeholders into SQL with positional ones.
  */
 public final class NamedParameters {
 
+    /**
+     * The placeholder name of the row limit.
+     */
     public static final String ROW_LIMIT = "RowLimit";
 
-    public record PositionalSql(String sql, List<Integer> bindingOrder) {
+    /**
+     * SQL with positional placeholders.
+     * This class stores an immutable copy of the data and does not allow any modifications.
+     *
+     * @param sql          the SQL
+     * @param bindingOrder for each placeholder, the parameter it takes, or {@link PreparedQuery#ROW_LIMIT}
+     */
+    public record PositionalSql(
+        String sql,
+        List<Integer> bindingOrder
+    ) {
 
+        /**
+         * Stores SQL with positional placeholders.
+         *
+         * @param sql          the SQL
+         * @param bindingOrder for each placeholder, the parameter it takes,
+         *                     or {@link PreparedQuery#ROW_LIMIT}
+         */
         public PositionalSql {
-            Preconditions.checkNotNull(sql, "PositionalSql: sql must not be null");
-            Preconditions.checkNotNull(bindingOrder, "PositionalSql: bindingOrder must not be null");
+            checkPositionalSql(sql, bindingOrder);
+
             bindingOrder = List.copyOf(bindingOrder);
+        }
+
+        // Checks that the SQL and the binding order are given.
+        private static void checkPositionalSql(
+            final String sql,
+            final List<Integer> bindingOrder
+        ) {
+            Preconditions.checkNotNull(
+                sql,
+                "PositionalSql: sql must not be null"
+            );
+            Preconditions.checkNotNull(
+                bindingOrder,
+                "PositionalSql: bindingOrder must not be null"
+            );
         }
     }
 
+    // Prevents instantiation.
     private NamedParameters() {
     }
 
-    public static PositionalSql toPositional(String namedSql, List<String> parameterNames) {
-        Preconditions.checkNotNull(namedSql, "NamedParameters.toPositional: namedSql must not be null");
-        Preconditions.checkNotNull(parameterNames, "NamedParameters.toPositional: parameterNames must not be null");
-        Preconditions.checkArgument(!parameterNames.contains(ROW_LIMIT),
-                "NamedParameters.toPositional: RowLimit is reserved for the row limit");
-        StringBuilder sql = new StringBuilder(namedSql.length());
-        List<Integer> bindingOrder = new ArrayList<>();
+    /**
+     * Turns SQL with named placeholders into SQL with positional ones.
+     *
+     * @param namedSql       the SQL with named placeholders
+     * @param parameterNames the query's parameters, in order
+     * @return the SQL with positional placeholders
+     */
+    public static PositionalSql toPositional(
+        final String namedSql,
+        final List<String> parameterNames
+    ) {
+        Preconditions.checkNotNull(
+            namedSql,
+            "NamedParameters.toPositional: namedSql must not be null"
+        );
+        Preconditions.checkNotNull(
+            parameterNames,
+            "NamedParameters.toPositional: parameterNames must not be null"
+        );
+        Preconditions.checkArgument(
+            !parameterNames.contains(ROW_LIMIT),
+            "NamedParameters.toPositional: RowLimit is reserved for the row limit"
+        );
+
+        final StringBuilder sql = new StringBuilder(namedSql.length());
+        final List<Integer> bindingOrder = new ArrayList<>();
         int i = 0;
         while (i < namedSql.length()) {
-            char c = namedSql.charAt(i);
+            final char c = namedSql.charAt(i);
             if (c == '\'') {
                 i = copyStringLiteral(namedSql, i, sql);
             } else if (namedSql.startsWith("--", i)) {
                 i = copyLineComment(namedSql, i, sql);
-            } else if (c == ':' && i + 1 < namedSql.length() && Character.isLetter(namedSql.charAt(i + 1))) {
-                int end = endOfName(namedSql, i + 1);
+            } else if (
+                c == ':' &&
+                i + 1 < namedSql.length() &&
+                Character.isLetter(namedSql.charAt(i + 1))
+            ) {
+                final int end = endOfName(namedSql, i + 1);
                 bindingOrder.add(position(namedSql.substring(i + 1, end), parameterNames));
                 sql.append('?');
                 i = end;
             } else {
-                Preconditions.checkArgument(c != '?', "NamedParameters.toPositional: placeholders must be named");
+                Preconditions.checkArgument(
+                    c != '?',
+                    "NamedParameters.toPositional: placeholders must be named"
+                );
                 sql.append(c);
                 i++;
             }
         }
+
         return new PositionalSql(sql.toString(), bindingOrder);
     }
 
-    private static int copyStringLiteral(String text, int start, StringBuilder out) {
-        int end = text.indexOf('\'', start + 1);
-        Preconditions.checkArgument(end >= 0, "NamedParameters.toPositional: unterminated string literal");
+    // Copies a string literal unchanged and returns the index after it.
+    private static int copyStringLiteral(
+        final String text,
+        final int start,
+        final StringBuilder out
+    ) {
+        final int end = text.indexOf('\'', start + 1);
+        Preconditions.checkArgument(
+            end >= 0,
+            "NamedParameters.toPositional: unterminated string literal"
+        );
+
         out.append(text, start, end + 1);
         return end + 1;
     }
 
-    private static int copyLineComment(String text, int start, StringBuilder out) {
-        int end = text.indexOf('\n', start);
-        end = end < 0 ? text.length() : end;
+    // Copies a line comment unchanged and returns the index after it.
+    private static int copyLineComment(
+        final String text,
+        final int start,
+        final StringBuilder out
+    ) {
+        final int newline = text.indexOf('\n', start);
+        final int end = (newline < 0) ? text.length() : newline;
         out.append(text, start, end);
         return end;
     }
 
-    private static int endOfName(String text, int start) {
+    // Returns the index just past a placeholder's name.
+    private static int endOfName(
+        final String text,
+        final int start
+    ) {
         int end = start;
-        while (end < text.length() && (Character.isLetterOrDigit(text.charAt(end)) || text.charAt(end) == '_')) {
+        while (
+            end < text.length() &&
+            (Character.isLetterOrDigit(text.charAt(end)) || text.charAt(end) == '_')
+        ) {
             end++;
         }
         return end;
     }
 
-    private static int position(String name, List<String> parameterNames) {
+    // Returns the parameter a placeholder takes.
+    private static int position(
+        final String name,
+        final List<String> parameterNames
+    ) {
+        final int position;
         if (name.equals(ROW_LIMIT)) {
-            return PreparedQuery.ROW_LIMIT;
+            position = PreparedQuery.ROW_LIMIT;
+        } else {
+            position = parameterNames.indexOf(name);
+            Preconditions.checkArgument(
+                position >= 0,
+                "NamedParameters.toPositional: :%s isn't a parameter",
+                name
+            );
         }
-        int index = parameterNames.indexOf(name);
-        Preconditions.checkArgument(index >= 0, "NamedParameters.toPositional: :%s isn't a parameter", name);
-        return index;
+        return position;
     }
 }
