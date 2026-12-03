@@ -37,9 +37,6 @@
 --     a trigger classifies each TimeAndWeather hour on insert.
 --
 -- SQLite only enforces foreign keys after:  PRAGMA foreign_keys = ON;
--- fixme: SQLite-specific syntax to revisit on the move to the remote server:
---   "WITHOUT ROWID" (stores Performance in its PK B-tree, about half the disk)
---   and the trigger body.
 -- =============================================================================
 
 DROP TABLE IF EXISTS PassUp;

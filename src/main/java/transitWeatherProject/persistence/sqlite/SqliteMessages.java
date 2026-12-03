@@ -7,8 +7,10 @@ final class SqliteMessages {
     private SqliteMessages() {
     }
 
-    // fixme: relies on the sqlite-jdbc driver's message layout,
-    //  "[CODE] description (SQLite's own message)", which a driver upgrade can change.
+    /**
+     * Note: relies on the sqlite-jdbc driver's message layout,
+     * "[CODE] description (SQLite's own message)", which a driver upgrade can change.
+     */
     public static String withoutDriverPrefix(SQLException e) {
         String message = String.valueOf(e.getMessage());
         int codeEnd = message.startsWith("[") ? message.indexOf(']') : -1;
