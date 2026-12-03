@@ -1,22 +1,22 @@
 package transitWeatherProject.persistence.mssql;
 
 import com.google.common.base.Preconditions;
-import java.io.IOException;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
-import java.util.Properties;
-import java.util.Set;
+
 import transitWeatherProject.persistence.Catalogue;
 import transitWeatherProject.persistence.Database;
 import transitWeatherProject.persistence.QueryStore;
 import transitWeatherProject.persistence.RowStore;
 import transitWeatherProject.persistence.SchemaStore;
 
+import java.io.IOException;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.Properties;
+import java.util.Set;
+
 /**
- * A SQL Server database reached over the network with SQL Server authentication.
- * Microsoft's JDBC driver must be on the class path. The tables live in the schema
- * the signed-in user owns ({@link MssqlSchemaNames}).
+ * A SQL Server database.
  */
 public final class MssqlDatabase implements Database {
 
@@ -28,7 +28,12 @@ public final class MssqlDatabase implements Database {
     private final SchemaStore schema;
     private final RowStore rows;
 
-    private MssqlDatabase(Connection connection, MssqlSchemaNames names, Set<String> tables) {
+    // Builds the database's parts over one connection.
+    private MssqlDatabase(
+        final Connection connection,
+        final MssqlSchemaNames names,
+        final Set<String> tables
+    ) {
         this.connection = connection;
         this.queries = new MssqlQueryStore(connection, names);
         this.catalogue = new MssqlCatalogue(connection, names, tables);
@@ -36,59 +41,125 @@ public final class MssqlDatabase implements Database {
         this.rows = new MssqlRowStore(connection, names, tables);
     }
 
-    public static MssqlDatabase open(String server, String databaseName, String user, String password)
-            throws SQLException, IOException {
-        checkOpen(server, databaseName, user, password);
-        Set<String> tables = TsqlScripts.schemaTables();
-        Properties properties = new Properties();
+    /**
+     * Signs in to a SQL Server database.
+     *
+     * @param server       the server's host name
+     * @param databaseName the database's name
+     * @param user         the user who signs in
+     * @param password     the user's password
+     * @return the database
+     */
+    public static MssqlDatabase open(
+        final String server,
+        final String databaseName,
+        final String user,
+        final String password
+    )
+        throws SQLException,
+        IOException
+    {
+        checkOpen(
+            server,
+            databaseName,
+            user,
+            password
+        );
+
+        final Set<String> tables = TsqlScripts.schemaTables();
+        final Properties properties = new Properties();
         properties.setProperty("databaseName", databaseName);
         properties.setProperty("user", user);
         properties.setProperty("password", password);
         properties.setProperty("encrypt", "false");
         properties.setProperty("loginTimeout", String.valueOf(LOGIN_TIMEOUT_SECONDS));
-        Connection connection = DriverManager.getConnection("jdbc:sqlserver://" + server, properties);
+
+        final Connection connection = DriverManager.getConnection("jdbc:sqlserver://" + server, properties);
+        final MssqlDatabase database;
         try {
-            return new MssqlDatabase(connection, MssqlSchemaNames.ofSignedInUser(connection), tables);
-        } catch (SQLException | RuntimeException e) {
+            database = new MssqlDatabase(connection, MssqlSchemaNames.ofSignedInUser(connection), tables);
+        } catch (
+            SQLException |
+            RuntimeException e
+        ) {
             connection.close();
             throw e;
         }
+        return database;
     }
 
+    /**
+     * @return the session's connection
+     */
     @Override
     public Connection connection() {
         return connection;
     }
 
+    /**
+     * @return the database's queries
+     */
     @Override
     public QueryStore queries() {
         return queries;
     }
 
+    /**
+     * @return the database's description of its tables
+     */
     @Override
     public Catalogue catalogue() {
         return catalogue;
     }
 
+    /**
+     * @return the database's tables and indexes
+     */
     @Override
     public SchemaStore schema() {
         return schema;
     }
 
+    /**
+     * @return the database's rows
+     */
     @Override
     public RowStore rows() {
         return rows;
     }
 
+    /**
+     * Closes the session.
+     */
     @Override
-    public void close() throws SQLException {
+    public void close()
+        throws SQLException
+    {
         connection.close();
     }
 
-    private static void checkOpen(String server, String databaseName, String user, String password) {
-        Preconditions.checkNotNull(server, "MssqlDatabase.open: server must not be null");
-        Preconditions.checkNotNull(databaseName, "MssqlDatabase.open: databaseName must not be null");
-        Preconditions.checkNotNull(user, "MssqlDatabase.open: user must not be null");
-        Preconditions.checkNotNull(password, "MssqlDatabase.open: password must not be null");
+    // Checks that every sign-in setting is given.
+    private static void checkOpen(
+        final String server,
+        final String databaseName,
+        final String user,
+        final String password
+    ) {
+        Preconditions.checkNotNull(
+            server,
+            "MssqlDatabase.open: server must not be null"
+        );
+        Preconditions.checkNotNull(
+            databaseName,
+            "MssqlDatabase.open: databaseName must not be null"
+        );
+        Preconditions.checkNotNull(
+            user,
+            "MssqlDatabase.open: user must not be null"
+        );
+        Preconditions.checkNotNull(
+            password,
+            "MssqlDatabase.open: password must not be null"
+        );
     }
 }
