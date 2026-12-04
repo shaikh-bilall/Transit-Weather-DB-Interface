@@ -1,10 +1,7 @@
 package transitWeatherProject.ui;
 
 import com.google.common.base.Preconditions;
-import java.io.IOException;
-import java.io.PrintStream;
-import java.sql.SQLException;
-import java.util.List;
+
 import transitWeatherProject.app.Application;
 import transitWeatherProject.logic.domain.ParameterSpec;
 import transitWeatherProject.logic.domain.PreparedQuery;
@@ -24,15 +21,17 @@ import transitWeatherProject.logic.exceptions.ValueNotInDataException;
 import transitWeatherProject.ui.exceptions.InputClosedException;
 import transitWeatherProject.utils.Stopwatch;
 
+import java.io.IOException;
+import java.io.PrintStream;
+import java.sql.SQLException;
+import java.util.List;
+
 /**
  * Picking a query from a menu, filling in its parameters and showing its result.
- * Each parameter starts at its default, which Enter keeps. A value that can't be
- * used, including one that can only match nothing, is explained as soon as it's
- * entered and asked for again, so it never reaches the query.
  */
 final class QueryScreen {
 
-    /** A value not in the data lists the choices when there are at most this many. */
+    // The most values listed when a typed value isn't in the data.
     private static final int CHOICES_SHOWN = 6;
 
     private final Application app;
@@ -40,8 +39,27 @@ final class QueryScreen {
     private final PrintStream out;
     private final Messages messages;
 
-    QueryScreen(Application app, Prompter prompter, PrintStream out, Messages messages) {
-        checkQueryScreen(app, prompter, out, messages);
+    /**
+     * Starts the screen over an application.
+     *
+     * @param app      the application
+     * @param prompter what reads the user's answers
+     * @param out      the output
+     * @param messages the output errors are written to
+     */
+    QueryScreen(
+        final Application app,
+        final Prompter prompter,
+        final PrintStream out,
+        final Messages messages
+    ) {
+        checkQueryScreen(
+            app,
+            prompter,
+            out,
+            messages
+        );
+
         this.app = app;
         this.prompter = prompter;
         this.out = out;
@@ -49,11 +67,28 @@ final class QueryScreen {
     }
 
     /**
+     * Shows a menu of queries until the user goes back, running each one they pick.
+     *
+     * @param heading the menu's heading
+     * @param entries the queries on the menu
      * @throws InputClosedException if the input ends
      */
-    void show(String heading, List<QueryEntry> entries) throws IOException, InputClosedException {
-        Preconditions.checkNotNull(heading, "QueryScreen.show: heading must not be null");
-        Preconditions.checkNotNull(entries, "QueryScreen.show: entries must not be null");
+    void show(
+        final String heading,
+        final List<QueryEntry> entries
+    )
+        throws IOException,
+        InputClosedException
+    {
+        Preconditions.checkNotNull(
+            heading,
+            "QueryScreen.show: heading must not be null"
+        );
+        Preconditions.checkNotNull(
+            entries,
+            "QueryScreen.show: entries must not be null"
+        );
+
         int choice;
         do {
             out.println();
@@ -69,49 +104,92 @@ final class QueryScreen {
         } while (choice != 0);
     }
 
-    private void openAndRun(QueryEntry entry) throws IOException, InputClosedException {
-        PreparedQuery query;
+    // Checks that the application, prompter and outputs are given.
+    private static void checkQueryScreen(
+        final Application app,
+        final Prompter prompter,
+        final PrintStream out,
+        final Messages messages
+    ) {
+        Preconditions.checkNotNull(
+            app,
+            "QueryScreen: app must not be null"
+        );
+        Preconditions.checkNotNull(
+            prompter,
+            "QueryScreen: prompter must not be null"
+        );
+        Preconditions.checkNotNull(
+            out,
+            "QueryScreen: out must not be null"
+        );
+        Preconditions.checkNotNull(
+            messages,
+            "QueryScreen: messages must not be null"
+        );
+    }
+
+    // Opens a query, asks for each of its parameters, and runs it.
+    private void openAndRun(
+        final QueryEntry entry
+    )
+        throws IOException,
+        InputClosedException
+    {
+        PreparedQuery query = null;
         try {
             query = app.open(entry);
         } catch (SQLException e) {
             messages.error("The database couldn't look up this query's defaults: " + e.getMessage());
-            return;
         } catch (IOException e) {
             messages.error("This query's definition couldn't be read: " + e.getMessage());
-            return;
         }
-        out.println();
-        out.println(query.title());
-        out.println(query.description());
-        if (!query.parameters().isEmpty()) {
-            out.println("Press Enter to keep the value in brackets.");
+
+        if (query != null) {
+            out.println();
+            out.println(query.title());
+            out.println(query.description());
+            if (!query.parameters().isEmpty()) {
+                out.println("Press Enter to keep the value in brackets.");
+            }
+            for (int i = 0; i < query.parameters().size(); i++) {
+                query = enter(query, i);
+            }
+            run(query);
         }
-        for (int i = 0; i < query.parameters().size(); i++) {
-            query = enter(query, i);
-        }
-        run(query);
     }
 
-    /**
-     * Asks for one parameter until the answer can be used: Enter keeps the value
-     * shown, and anything else is checked as soon as it's typed.
-     */
-    private PreparedQuery enter(PreparedQuery query, int index) throws IOException, InputClosedException {
-        ParameterSpec parameter = query.parameters().get(index);
+    // Asks for one parameter until the answer can be used.
+    private PreparedQuery enter(
+        final PreparedQuery query,
+        final int index
+    )
+        throws IOException,
+        InputClosedException
+    {
+        final ParameterSpec parameter = query.parameters().get(index);
         PreparedQuery entered = null;
         do {
-            String input = prompter.ask(ParameterText.prompt(parameter, query.values().get(index)));
+            final String input = prompter.ask(ParameterText.prompt(parameter, query.values().get(index)));
             if (input.isEmpty()) {
                 entered = query;
             } else {
                 try {
                     entered = app.enter(query, index, input);
-                } catch (SQLException | ValueNotADateException | ValueNotATimeException
-                         | ValueNotAWholeNumberException | ValueNotADecimalNumberException
-                         | ValueBelowMinimumException | ValueAboveMaximumException
-                         | StartDateAfterEndDateException | EndDateBeforeStartDateException
-                         | ValueNotInDataException | StartDateAfterDataException
-                         | EndDateBeforeDataException e) {
+                } catch (
+                    SQLException |
+                    ValueNotADateException |
+                    ValueNotATimeException |
+                    ValueNotAWholeNumberException |
+                    ValueNotADecimalNumberException |
+                    ValueBelowMinimumException |
+                    ValueAboveMaximumException |
+                    StartDateAfterEndDateException |
+                    EndDateBeforeStartDateException |
+                    ValueNotInDataException |
+                    StartDateAfterDataException |
+                    EndDateBeforeDataException e
+                ) {
                     messages.error(problem(e, query, parameter, input));
                 }
             }
@@ -119,79 +197,108 @@ final class QueryScreen {
         return entered;
     }
 
-    /** Why a value typed for a parameter can't be used, and what to enter instead. */
-    private String problem(Exception refusal, PreparedQuery query, ParameterSpec parameter, String input) {
+    // Explains why a value typed for a parameter can't be used, and what to enter instead.
+    private String problem(
+        final Exception refusal,
+        final PreparedQuery query,
+        final ParameterSpec parameter,
+        final String input
+    ) {
         return switch (refusal) {
             case ValueNotADateException _ -> "That isn't a date. Write it as YYYY-MM-DD, e.g. 2023-01-31.";
             case ValueNotATimeException _ -> "That isn't a time. Write it as HH:MM or HH:MM:SS, e.g. 08:30.";
             case ValueNotAWholeNumberException _ -> "That isn't a whole number.";
             case ValueNotADecimalNumberException _ -> "That isn't a number.";
             case ValueBelowMinimumException _ -> "That's below the smallest allowed value, "
-                    + parameter.minimum().map(ParameterText::value).orElse("") + ".";
+                + parameter.minimum().map(ParameterText::value).orElse("") + ".";
             case ValueAboveMaximumException _ -> "That's above the largest allowed value, "
-                    + parameter.maximum().map(ParameterText::value).orElse("") + ".";
-            case StartDateAfterEndDateException _ -> "That's after the last date, " + otherDate(query, "EndDate")
-                    + ". Enter a date on or before it.";
+                + parameter.maximum().map(ParameterText::value).orElse("") + ".";
+            case StartDateAfterEndDateException _ -> "That's after the last date, "
+                + otherDate(query, "EndDate") + ". Enter a date on or before it.";
             case EndDateBeforeStartDateException _ -> "That's before the first date, "
-                    + otherDate(query, "StartDate") + ". Enter a date on or after it.";
-            case StartDateAfterDataException _ -> "The data ends on " + dataEnd(parameter, true)
-                    + ". Enter a date on or before it.";
-            case EndDateBeforeDataException _ -> "The data starts on " + dataEnd(parameter, false)
-                    + ". Enter a date on or after it.";
+                + otherDate(query, "StartDate") + ". Enter a date on or after it.";
+            case StartDateAfterDataException _ -> "The data ends on "
+                + dataEnd(parameter, true) + ". Enter a date on or before it.";
+            case EndDateBeforeDataException _ -> "The data starts on "
+                + dataEnd(parameter, false) + ". Enter a date on or after it.";
             case ValueNotInDataException _ -> "\"" + input + "\" isn't in the data. " + choices(parameter);
             default -> "The database couldn't check that value: " + refusal.getMessage();
         };
     }
 
-    private String choices(ParameterSpec parameter) {
+    // Suggests what to enter for a text value that isn't in the data.
+    private String choices(
+        final ParameterSpec parameter
+    ) {
+        String choices = "Check the spelling, or leave it blank for any.";
         try {
-            List<String> values = app.knownValues(parameter, CHOICES_SHOWN + 1);
-            if (!values.isEmpty() && values.size() <= CHOICES_SHOWN) {
-                return "Choose one of: " + String.join(", ", values) + ".";
+            final List<String> values = app.knownValues(parameter, CHOICES_SHOWN + 1);
+            if (
+                !values.isEmpty() &&
+                values.size() <= CHOICES_SHOWN
+            ) {
+                choices = "Choose one of: " + String.join(", ", values) + ".";
             }
         } catch (SQLException e) {
             // The choices are only a hint; the message stands without them.
         }
-        return "Check the spelling, or leave it blank for any.";
+        return choices;
     }
 
-    private String dataEnd(ParameterSpec parameter, boolean last) {
+    // Returns the first or last date in the data, as it's shown.
+    private String dataEnd(
+        final ParameterSpec parameter,
+        final boolean last
+    ) {
+        String dataEnd;
         try {
-            return ParameterText.value(app.dataEnd(parameter, last));
+            dataEnd = ParameterText.value(app.dataEnd(parameter, last));
         } catch (SQLException e) {
-            return last ? "earlier" : "later";
+            dataEnd = (last) ? "earlier" : "later";
         }
+        return dataEnd;
     }
 
-    private static String otherDate(PreparedQuery query, String name) {
-        for (int i = 0; i < query.parameters().size(); i++) {
+    // Returns the current value of the query's other date, as it's shown.
+    private static String otherDate(
+        final PreparedQuery query,
+        final String name
+    ) {
+        String otherDate = "";
+        boolean found = false;
+        int i = 0;
+        while (
+            !found &&
+            i < query.parameters().size()
+        ) {
             if (query.parameters().get(i).name().equals(name)) {
-                return ParameterText.value(query.values().get(i));
+                otherDate = ParameterText.value(query.values().get(i));
+                found = true;
             }
+            i++;
         }
-        return "";
+        return otherDate;
     }
 
-    private void run(PreparedQuery query) {
+    // Runs a query and shows its result and how long it took.
+    private void run(
+        final PreparedQuery query
+    ) {
         out.println("Running query...");
         out.flush();
-        Stopwatch stopwatch = Stopwatch.start();
-        QueryResult result;
+        final Stopwatch stopwatch = Stopwatch.start();
+
+        QueryResult result = null;
         try {
             result = app.run(query);
         } catch (SQLException e) {
             messages.error("The database couldn't run the query: " + e.getMessage());
-            return;
         }
-        out.println();
-        new ResultTable(out).print(result);
-        out.printf("(%.1f s)%n", stopwatch.elapsedSeconds());
-    }
 
-    private static void checkQueryScreen(Application app, Prompter prompter, PrintStream out, Messages messages) {
-        Preconditions.checkNotNull(app, "QueryScreen: app must not be null");
-        Preconditions.checkNotNull(prompter, "QueryScreen: prompter must not be null");
-        Preconditions.checkNotNull(out, "QueryScreen: out must not be null");
-        Preconditions.checkNotNull(messages, "QueryScreen: messages must not be null");
+        if (result != null) {
+            out.println();
+            new ResultTable(out).print(result);
+            out.printf("(%.1f s)%n", stopwatch.elapsedSeconds());
+        }
     }
 }
