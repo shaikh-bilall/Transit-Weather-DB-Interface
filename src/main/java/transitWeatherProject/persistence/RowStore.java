@@ -1,38 +1,82 @@
 package transitWeatherProject.persistence;
 
-import java.sql.SQLException;
 import transitWeatherProject.logic.domain.BatchOutcome;
 import transitWeatherProject.logic.domain.ForeignKey;
 import transitWeatherProject.logic.domain.InsertBatch;
 import transitWeatherProject.logic.domain.RemovedRows;
 import transitWeatherProject.logic.domain.TableSchema;
 
+import java.sql.SQLException;
+
 /**
  * Writing loaded rows and removing rows that break a foreign key.
- *
- * <p>A batch is saved and committed on its own. A row whose primary key already
- * exists is skipped and the existing row kept; a row the database rejects for any
- * other reason is reported, not loaded, and doesn't stop the rest of the batch.
- *
- * <p>The foreign-key cleanup runs in one transaction in which foreign keys aren't
- * checked until it commits, so removing a parent's orphaned rows can orphan its
- * children, which are removed later in the same transaction.
  */
 public interface RowStore {
 
-    void startBulkLoad() throws SQLException;
+    /**
+     * Prepares the database for a bulk load.
+     */
+    void startBulkLoad()
+        throws SQLException;
 
-    void finishBulkLoad() throws SQLException;
+    /**
+     * Returns the database to normal use after a bulk load.
+     */
+    void finishBulkLoad()
+        throws SQLException;
 
-    BatchOutcome save(InsertBatch batch) throws SQLException;
+    /**
+     * Saves one batch of rows.
+     *
+     * @param batch the rows
+     * @return what happened to them
+     */
+    BatchOutcome save(
+        final InsertBatch batch
+    )
+        throws SQLException;
 
-    void beginForeignKeyCleanup() throws SQLException;
+    /**
+     * Starts removing the rows that break a foreign key.
+     */
+    void beginForeignKeyCleanup()
+        throws SQLException;
 
-    boolean hasForeignKeyViolations(TableSchema table) throws SQLException;
+    /**
+     * Tells whether a table has rows that break a foreign key.
+     *
+     * @param table the table
+     * @return {@code true} if it has such rows
+     */
+    boolean hasForeignKeyViolations(
+        final TableSchema table
+    )
+        throws SQLException;
 
-    RemovedRows removeOrphans(TableSchema child, ForeignKey foreignKey, TableSchema parent) throws SQLException;
+    /**
+     * Removes the rows of a table that break one of its foreign keys.
+     *
+     * @param child      the table whose rows are removed
+     * @param foreignKey the foreign key they break
+     * @param parent     the table the foreign key references
+     * @return how many rows were removed, with a few of their keys
+     */
+    RemovedRows removeOrphans(
+        final TableSchema child,
+        final ForeignKey foreignKey,
+        final TableSchema parent
+    )
+        throws SQLException;
 
-    void commitForeignKeyCleanup() throws SQLException;
+    /**
+     * Keeps every removal since the cleanup started.
+     */
+    void commitForeignKeyCleanup()
+        throws SQLException;
 
-    void rollbackForeignKeyCleanup() throws SQLException;
+    /**
+     * Undoes every removal since the cleanup started.
+     */
+    void rollbackForeignKeyCleanup()
+        throws SQLException;
 }

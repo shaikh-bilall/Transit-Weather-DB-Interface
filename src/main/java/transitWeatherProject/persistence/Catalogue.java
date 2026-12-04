@@ -1,10 +1,18 @@
 package transitWeatherProject.persistence;
 
-import java.sql.SQLException;
-import java.util.List;
 import transitWeatherProject.logic.domain.TableSchema;
 
+import java.sql.SQLException;
+import java.util.List;
+
+/**
+ * The tables the database has, as the database describes them.
+ */
 public interface Catalogue {
 
-    List<TableSchema> tables() throws SQLException;
+    /**
+     * @return the shape of every table
+     */
+    List<TableSchema> tables()
+        throws SQLException;
 }

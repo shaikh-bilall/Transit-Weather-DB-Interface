@@ -1,38 +1,100 @@
 package transitWeatherProject.persistence;
 
-import java.io.IOException;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.util.List;
 import transitWeatherProject.logic.domain.ColumnRef;
 import transitWeatherProject.logic.domain.ParameterType;
 import transitWeatherProject.logic.domain.PreparedQuery;
 import transitWeatherProject.logic.domain.QueryEntry;
 
+import java.io.IOException;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.util.List;
+
 /**
- * The predefined and table-browse queries in this database's SQL. Each query has
- * the same logical parameters, in the same order, in every database's version.
+ * The predefined and table-browse queries, in this database's SQL.
  */
 public interface QueryStore {
 
-    List<QueryEntry> predefinedQueries() throws IOException;
-
-    List<QueryEntry> browseQueries() throws IOException;
+    /**
+     * @return the predefined queries, in menu order
+     */
+    List<QueryEntry> predefinedQueries()
+        throws IOException;
 
     /**
-     * Range parameters default to the current minimum or maximum in the database,
-     * so the defaults are looked up each time a query is prepared.
+     * @return the queries that browse each table, in menu order
      */
-    PreparedQuery query(String queryId) throws SQLException, IOException;
+    List<QueryEntry> browseQueries()
+        throws IOException;
 
-    void bind(PreparedStatement statement, int position, ParameterType type, Object value) throws SQLException;
+    /**
+     * Prepares a query with its default values.
+     *
+     * @param queryId the query's identifier
+     * @return the query, ready to run
+     */
+    PreparedQuery query(
+        final String queryId
+    )
+        throws SQLException,
+        IOException;
 
-    /** Whether some row has exactly this value in the column. */
-    boolean contains(ColumnRef column, ParameterType type, Object value) throws SQLException;
+    /**
+     * Binds one value to a placeholder of a statement.
+     *
+     * @param statement the statement
+     * @param position  the one-based position of the placeholder
+     * @param type      the kind of value
+     * @param value     the value, or {@code null} for none
+     */
+    void bind(
+        final PreparedStatement statement,
+        final int position,
+        final ParameterType type,
+        final Object value
+    )
+        throws SQLException;
 
-    /** The column's different values in order, at most {@code limit} of them. */
-    List<String> distinctValues(ColumnRef column, int limit) throws SQLException;
+    /**
+     * Tells whether some row has exactly this value in a column.
+     *
+     * @param column the column
+     * @param type   the kind of value
+     * @param value  the value
+     * @return {@code true} if some row has the value
+     */
+    boolean contains(
+        final ColumnRef column,
+        final ParameterType type,
+        final Object value
+    )
+        throws SQLException;
 
-    /** The column's smallest or largest value, or null when it has none. */
-    Object columnEnd(ColumnRef column, boolean maximum, ParameterType type) throws SQLException;
+    /**
+     * Lists a column's different values.
+     *
+     * @param column the column
+     * @param limit  the most values to list
+     * @return the values, in order
+     */
+    List<String> distinctValues(
+        final ColumnRef column,
+        final int limit
+    )
+        throws SQLException;
+
+    /**
+     * Finds a column's smallest or largest value.
+     *
+     * @param column  the column
+     * @param maximum {@code true} for the largest value, {@code false} for the smallest
+     * @param type    the kind of value
+     * @return the value, or {@code null} if the column has none
+     */
+    Object columnEnd(
+        final ColumnRef column,
+        final boolean maximum,
+        final ParameterType type
+    )
+        throws SQLException;
 }
