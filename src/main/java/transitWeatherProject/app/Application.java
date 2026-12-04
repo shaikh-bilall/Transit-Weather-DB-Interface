@@ -1,8 +1,5 @@
 package transitWeatherProject.app;
 
-import java.io.IOException;
-import java.sql.SQLException;
-import java.util.List;
 import transitWeatherProject.logic.domain.Load;
 import transitWeatherProject.logic.domain.ParameterSpec;
 import transitWeatherProject.logic.domain.PreparedQuery;
@@ -32,26 +29,47 @@ import transitWeatherProject.logic.load.csv.exceptions.UnterminatedQuotedFieldEx
 import transitWeatherProject.logic.load.datafiles.exceptions.MissingDbDirectoryException;
 import transitWeatherProject.logic.load.datafiles.exceptions.SingleFileAndMonthlyShardsException;
 
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.List;
+
 /**
- * What a person can do with the database: run a predefined query or browse a table
- * with values of their choosing, delete all data, and repopulate it. They never
- * write SQL.
- *
- * <p>A query is opened with its defaults, its parameters are changed one at a time
- * so a bad value can be asked for again on its own, and then it's run.
- *
- * <p>A load is started, then run one step at a time until it's finished, so the
- * person sees progress between steps of a load that can take many minutes.
+ * What the user can do with the database: run a predefined query, browse a table,
+ * delete all data, and fill it from the pipeline's files.
  */
 public interface Application {
 
-    List<QueryEntry> predefinedQueries() throws IOException;
-
-    List<QueryEntry> browseQueries() throws IOException;
-
-    PreparedQuery open(QueryEntry entry) throws SQLException, IOException;
+    /**
+     * @return the predefined queries, in menu order
+     */
+    List<QueryEntry> predefinedQueries()
+        throws IOException;
 
     /**
+     * @return the queries that browse each table, in menu order
+     */
+    List<QueryEntry> browseQueries()
+        throws IOException;
+
+    /**
+     * Opens a query with its default values.
+     *
+     * @param entry the query's menu entry
+     * @return the query, ready to change and run
+     */
+    PreparedQuery open(
+        final QueryEntry entry
+    )
+        throws SQLException,
+        IOException;
+
+    /**
+     * Sets one parameter of a query from what the user typed.
+     *
+     * @param query     the query
+     * @param parameter the zero-based index of the parameter
+     * @param input     what the user typed
+     * @return a new query with the parameter set
      * @throws ValueNotADateException if the parameter is a date and the input isn't one
      * @throws ValueNotATimeException if the parameter is a time and the input isn't one
      * @throws ValueNotAWholeNumberException if the parameter is an integer and the input isn't one
@@ -64,52 +82,118 @@ public interface Application {
      * @throws StartDateAfterDataException if the first date is after the last date in the data
      * @throws EndDateBeforeDataException if the last date is before the first date in the data
      */
-    PreparedQuery enter(PreparedQuery query, int parameter, String input)
-            throws SQLException, ValueNotADateException, ValueNotATimeException, ValueNotAWholeNumberException,
-            ValueNotADecimalNumberException, ValueBelowMinimumException, ValueAboveMaximumException,
-            StartDateAfterEndDateException, EndDateBeforeStartDateException, ValueNotInDataException,
-            StartDateAfterDataException, EndDateBeforeDataException;
-
-
-    /** The values a parameter's text may take, in order, at most {@code limit} of them. */
-    List<String> knownValues(ParameterSpec parameter, int limit) throws SQLException;
-
-    /** The first or last of a date parameter's dates in the data, or null when there are none. */
-    Object dataEnd(ParameterSpec parameter, boolean last) throws SQLException;
-
-    QueryResult run(PreparedQuery query) throws SQLException;
+    PreparedQuery enter(
+        final PreparedQuery query,
+        final int parameter,
+        final String input
+    )
+        throws SQLException,
+        ValueNotADateException,
+        ValueNotATimeException,
+        ValueNotAWholeNumberException,
+        ValueNotADecimalNumberException,
+        ValueBelowMinimumException,
+        ValueAboveMaximumException,
+        StartDateAfterEndDateException,
+        EndDateBeforeStartDateException,
+        ValueNotInDataException,
+        StartDateAfterDataException,
+        EndDateBeforeDataException;
 
     /**
-     * A new database starts with empty tables, so every query can run before the
-     * first load.
+     * Lists the values a text parameter may take.
+     *
+     * @param parameter the parameter
+     * @param limit     the most values to list
+     * @return the values, in order
      */
-    void createTablesIfMissing() throws SQLException, IOException;
-
-    void deleteAllData() throws SQLException, IOException;
+    List<String> knownValues(
+        final ParameterSpec parameter,
+        final int limit
+    )
+        throws SQLException;
 
     /**
+     * Finds the first or last date in the data for a date parameter.
+     *
+     * @param parameter the parameter
+     * @param last      {@code true} for the last date, {@code false} for the first
+     * @return the date, or {@code null} if the data has none
+     */
+    Object dataEnd(
+        final ParameterSpec parameter,
+        final boolean last
+    )
+        throws SQLException;
+
+    /**
+     * Runs a query.
+     *
+     * @param query the query, with its current values
+     * @return the first rows of its result
+     */
+    QueryResult run(
+        final PreparedQuery query
+    )
+        throws SQLException;
+
+    /**
+     * Creates the tables, empty, if the database has none.
+     */
+    void createTablesIfMissing()
+        throws SQLException,
+        IOException;
+
+    /**
+     * Deletes every row, leaving the tables empty.
+     */
+    void deleteAllData()
+        throws SQLException,
+        IOException;
+
+    /**
+     * Empties the database and plans a load of every table from the data folder.
+     *
+     * @return the load, with no steps run yet
      * @throws ForeignKeyToMissingTableException if a foreign key references a table the database doesn't have
      * @throws ForeignKeyCycleException if the foreign keys form a cycle
-     * @throws MissingDbDirectoryException if the data directory has no db folder
-     * @throws SingleFileAndMonthlyShardsException if a table has both a single file and monthly shards
+     * @throws MissingDbDirectoryException if the data folder has no db folder
+     * @throws SingleFileAndMonthlyShardsException if a table has both a single file and monthly files
      * @throws TableWithoutPrimaryKeyException if a table with files has no primary key
      */
     Load startRepopulate()
-            throws SQLException, IOException, ForeignKeyToMissingTableException, ForeignKeyCycleException,
-            MissingDbDirectoryException, SingleFileAndMonthlyShardsException, TableWithoutPrimaryKeyException;
+        throws SQLException,
+        IOException,
+        ForeignKeyToMissingTableException,
+        ForeignKeyCycleException,
+        MissingDbDirectoryException,
+        SingleFileAndMonthlyShardsException,
+        TableWithoutPrimaryKeyException;
 
     /**
+     * Plans a load of every table from the data folder into the data already there.
+     *
+     * @return the load, with no steps run yet
      * @throws ForeignKeyToMissingTableException if a foreign key references a table the database doesn't have
      * @throws ForeignKeyCycleException if the foreign keys form a cycle
-     * @throws MissingDbDirectoryException if the data directory has no db folder
-     * @throws SingleFileAndMonthlyShardsException if a table has both a single file and monthly shards
+     * @throws MissingDbDirectoryException if the data folder has no db folder
+     * @throws SingleFileAndMonthlyShardsException if a table has both a single file and monthly files
      * @throws TableWithoutPrimaryKeyException if a table with files has no primary key
      */
     Load startAddingData()
-            throws SQLException, IOException, ForeignKeyToMissingTableException, ForeignKeyCycleException,
-            MissingDbDirectoryException, SingleFileAndMonthlyShardsException, TableWithoutPrimaryKeyException;
+        throws SQLException,
+        IOException,
+        ForeignKeyToMissingTableException,
+        ForeignKeyCycleException,
+        MissingDbDirectoryException,
+        SingleFileAndMonthlyShardsException,
+        TableWithoutPrimaryKeyException;
 
     /**
+     * Runs the next step of a load.
+     *
+     * @param load the load in progress
+     * @return the load with that step done
      * @throws MissingCsvHeaderException if a file has no header row
      * @throws DuplicateCsvColumnException if a file's header names a column twice
      * @throws UnterminatedQuotedFieldException if a file ends inside a quoted field
@@ -118,8 +202,16 @@ public interface Application {
      * @throws UnknownCsvColumnException if a file has a column its table doesn't have
      * @throws MissingRequiredCsvColumnException if a file lacks a column its table requires
      */
-    Load runNextStep(Load load)
-            throws SQLException, IOException, MissingCsvHeaderException, DuplicateCsvColumnException,
-            UnterminatedQuotedFieldException, RowWiderThanHeaderException, RowNarrowerThanHeaderException,
-            UnknownCsvColumnException, MissingRequiredCsvColumnException;
+    Load runNextStep(
+        final Load load
+    )
+        throws SQLException,
+        IOException,
+        MissingCsvHeaderException,
+        DuplicateCsvColumnException,
+        UnterminatedQuotedFieldException,
+        RowWiderThanHeaderException,
+        RowNarrowerThanHeaderException,
+        UnknownCsvColumnException,
+        MissingRequiredCsvColumnException;
 }
