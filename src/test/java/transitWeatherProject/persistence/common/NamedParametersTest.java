@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import transitWeatherProject.logic.domain.PreparedQuery;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -43,6 +44,31 @@ class NamedParametersTest {
         assertEquals(List.of(0, PreparedQuery.ROW_LIMIT), sql.bindingOrder());
     }
 
+    @Test
+    void sqlWithoutPlaceholdersIsUnchanged() {
+        final NamedParameters.PositionalSql sql = NamedParameters.toPositional(
+            "SELECT 1 FROM T",
+            List.of()
+        );
+
+        assertEquals("SELECT 1 FROM T", sql.sql());
+        assertEquals(List.of(), sql.bindingOrder());
+    }
+
+    @Test
+    void positionalSqlKeepsItsOwnCopyOfTheBindingOrder() {
+        final List<Integer> order = new ArrayList<>(List.of(0, PreparedQuery.ROW_LIMIT));
+
+        final NamedParameters.PositionalSql sql = new NamedParameters.PositionalSql("SELECT ?, ?", order);
+        order.add(1);
+
+        assertEquals(List.of(0, PreparedQuery.ROW_LIMIT), sql.bindingOrder());
+        assertThrows(
+            UnsupportedOperationException.class,
+            () -> sql.bindingOrder().add(1)
+        );
+    }
+
     // ---------- invalid SQL ----------
 
     // name, SQL, the query's parameters
@@ -51,7 +77,11 @@ class NamedParametersTest {
             Arguments.of("an undeclared name",
                 "SELECT :Missing LIMIT :RowLimit", List.of("Start")),
             Arguments.of("an unnamed placeholder",
-                "SELECT ? LIMIT :RowLimit", List.of())
+                "SELECT ? LIMIT :RowLimit", List.of()),
+            Arguments.of("an unterminated string literal",
+                "SELECT 'open LIMIT :RowLimit", List.of()),
+            Arguments.of("a parameter named like the row limit",
+                "SELECT :RowLimit", List.of(NamedParameters.ROW_LIMIT))
         );
     }
 
