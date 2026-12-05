@@ -587,7 +587,72 @@ class LoadLogicTest {
         assertEquals("0.4", text("SELECT Precipitation FROM TimeAndWeather WHERE Time = '07:00:00'"));
     }
 
+    // ---------- tables ----------
+
+    @Test
+    void aDatabaseWithTablesHasTables()
+        throws Exception
+    {
+        assertTrue(new TransitWeatherLoadLogic(dataDir, ONE_BATCH).hasTables());
+    }
+
+    @Test
+    void aNewDatabaseHasNoTables(
+        @TempDir final Path other
+    )
+        throws Exception
+    {
+        try (SqliteDatabase empty = SqliteDatabase.open(other.resolve("empty.db"))) {
+            Persistence.use(empty);
+
+            assertFalse(new TransitWeatherLoadLogic(dataDir, ONE_BATCH).hasTables());
+        }
+    }
+
+    @Test
+    void recreatingTheTablesLeavesThemEmpty()
+        throws Exception
+    {
+        load(ONE_BATCH);
+
+        new TransitWeatherLoadLogic(dataDir, ONE_BATCH).recreateTables();
+
+        assertEquals(0, count("SELECT COUNT(*) FROM BusStop"));
+        assertEquals(0, count("SELECT COUNT(*) FROM Performance"));
+        assertTrue(new TransitWeatherLoadLogic(dataDir, ONE_BATCH).hasTables());
+    }
+
     // ---------- planning ----------
+
+    @Test
+    void aDataFolderWithADbFolderPassesTheCheck()
+        throws Exception
+    {
+        new TransitWeatherLoadLogic(dataDir, ONE_BATCH).checkDataFolder();
+    }
+
+    @Test
+    void aPlannedLoadHasRunNoStepsYet()
+        throws Exception
+    {
+        final Load load = new TransitWeatherLoadLogic(dataDir, ONE_BATCH).planLoad();
+
+        assertFalse(load.finished());
+        assertTrue(load.report().tables().isEmpty());
+        assertEquals(0, count("SELECT COUNT(*) FROM BusStop"));
+    }
+
+    @Test
+    void runningAStepDoesThatStepOnly()
+        throws Exception
+    {
+        final LoadLogic loads = new TransitWeatherLoadLogic(dataDir, ONE_BATCH);
+        final Load planned = loads.planLoad();
+
+        final Load next = loads.runNextStep(planned);
+
+        assertEquals(planned.remaining().subList(1, planned.remaining().size()), next.remaining());
+    }
 
     @Test
     void skipsTablesThatHaveNoFiles()

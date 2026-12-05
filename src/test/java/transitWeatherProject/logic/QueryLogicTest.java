@@ -8,6 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import transitWeatherProject.logic.domain.ColumnRef;
 import transitWeatherProject.logic.domain.ParameterSpec;
 import transitWeatherProject.logic.domain.ParameterType;
 import transitWeatherProject.logic.domain.PreparedQuery;
@@ -28,6 +29,7 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -80,6 +82,20 @@ class QueryLogicTest {
         throws Exception
     {
         database.close();
+    }
+
+    // A date parameter whose values come from a table's Date column.
+    private static ParameterSpec dateParameter(
+        final String table
+    ) {
+        return new ParameterSpec(
+            "StartDate",
+            "First date",
+            ParameterType.DATE,
+            Optional.empty(),
+            Optional.empty(),
+            Optional.of(new ColumnRef(table, "Date"))
+        );
     }
 
     // ---------- results ----------
@@ -267,6 +283,44 @@ class QueryLogicTest {
 
         final PreparedQuery anyEnd = range.withValue(1, null);
         assertEquals(LocalDate.of(2030, 1, 1), queries.withInput(anyEnd, 0, "2030-01-01").values().get(0));
+    }
+
+    // ---------- the data ----------
+
+    @Test
+    void listsAtMostTheAskedNumberOfKnownValuesInOrder()
+        throws Exception
+    {
+        final ParameterSpec time = new ParameterSpec(
+            "Time",
+            "Time",
+            ParameterType.TEXT,
+            Optional.empty(),
+            Optional.empty(),
+            Optional.of(new ColumnRef("TimeAndWeather", "Time"))
+        );
+
+        assertEquals(List.of("07:00:00", "08:00:00"), queries.knownValues(time, 2));
+    }
+
+    @Test
+    void findsTheFirstAndLastDateInTheData()
+        throws Exception
+    {
+        final ParameterSpec date = dateParameter("TimeAndWeather");
+
+        assertEquals(LocalDate.of(2023, 9, 1), queries.dataEnd(date, false));
+        assertEquals(LocalDate.of(2023, 9, 2), queries.dataEnd(date, true));
+    }
+
+    @Test
+    void dataWithoutDatesHasNoFirstOrLastDate()
+        throws Exception
+    {
+        final ParameterSpec date = dateParameter("PassUp");
+
+        assertNull(queries.dataEnd(date, false));
+        assertNull(queries.dataEnd(date, true));
     }
 
     @Test
