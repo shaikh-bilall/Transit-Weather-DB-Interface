@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import transitWeatherProject.config.exceptions.BatchSizeNotANumberException;
 import transitWeatherProject.config.exceptions.ConflictingDatabaseOptionsException;
+import transitWeatherProject.config.exceptions.InvalidPathArgumentException;
 import transitWeatherProject.config.exceptions.MissingArgumentValueException;
 import transitWeatherProject.config.exceptions.MissingSqlServerSettingException;
 import transitWeatherProject.config.exceptions.NonPositiveBatchSizeException;
@@ -23,12 +24,15 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OptionsTest {
 
     private static final int BATCH_SIZE = 10;
+    // A NUL character makes a path invalid on every file system.
+    private static final String INVALID_PATH = "bad\u0000path";
     private static final List<String> COMPLETE_SETTINGS = List.of(
         "server=uranium.cs.umanitoba.ca",
         "database=cs3380",
@@ -64,6 +68,17 @@ class OptionsTest {
     }
 
     @Test
+    void usesTheDefaultsForOptionsNotGiven()
+        throws Exception
+    {
+        final Options options = OptionsParser.parse(new String[0]);
+
+        assertEquals(Options.DEFAULT_DATA_DIR, options.dataDir());
+        assertEquals(Options.DEFAULT_SQLSERVER_SETTINGS, options.sqlServerSettings());
+        assertFalse(options.helpRequested());
+    }
+
+    @Test
     void readsTheDataFolderSettingsFileAndBatchSize()
         throws Exception
     {
@@ -87,7 +102,7 @@ class OptionsTest {
     }
 
     @ParameterizedTest(name = "help: {0}")
-    @ValueSource(strings = {"--help"})
+    @ValueSource(strings = {"--help", "-h"})
     void readsAHelpRequest(
         final String flag
     )
@@ -105,15 +120,39 @@ class OptionsTest {
             Arguments.of("option without its value",
                 new String[]{"--sqlserver"},
                 MissingArgumentValueException.class),
+            Arguments.of("data folder without its value",
+                new String[]{"--data-dir"},
+                MissingArgumentValueException.class),
+            Arguments.of("database file without its value",
+                new String[]{"--db"},
+                MissingArgumentValueException.class),
+            Arguments.of("batch size without its value",
+                new String[]{"--batch-size"},
+                MissingArgumentValueException.class),
             Arguments.of("both databases",
                 new String[]{"--db", "x.db", "--sqlserver", "s.properties"},
                 ConflictingDatabaseOptionsException.class),
             Arguments.of("batch size not a number",
                 new String[]{"--batch-size", "many"},
                 BatchSizeNotANumberException.class),
+            Arguments.of("batch size not a whole number",
+                new String[]{"--batch-size", "1.5"},
+                BatchSizeNotANumberException.class),
             Arguments.of("batch size zero",
                 new String[]{"--batch-size", "0"},
-                NonPositiveBatchSizeException.class)
+                NonPositiveBatchSizeException.class),
+            Arguments.of("batch size negative",
+                new String[]{"--batch-size", "-5"},
+                NonPositiveBatchSizeException.class),
+            Arguments.of("data folder not a valid path",
+                new String[]{"--data-dir", INVALID_PATH},
+                InvalidPathArgumentException.class),
+            Arguments.of("database file not a valid path",
+                new String[]{"--db", INVALID_PATH},
+                InvalidPathArgumentException.class),
+            Arguments.of("settings file not a valid path",
+                new String[]{"--sqlserver", INVALID_PATH},
+                InvalidPathArgumentException.class)
         );
     }
 
@@ -143,7 +182,7 @@ class OptionsTest {
     }
 
     @ParameterizedTest(name = "missing setting: {0}")
-    @ValueSource(strings = {"password"})
+    @ValueSource(strings = {"server", "database", "user", "password"})
     void rejectsAFileMissingASetting(
         final String key
     )
@@ -159,11 +198,36 @@ class OptionsTest {
         );
     }
 
+    @ParameterizedTest(name = "blank setting: {0}")
+    @ValueSource(strings = {"server", "database", "user", "password"})
+    void rejectsAFileWithABlankSetting(
+        final String key
+    )
+        throws Exception
+    {
+        final List<String> lines = new ArrayList<>(COMPLETE_SETTINGS);
+        lines.replaceAll(line -> (line.startsWith(key + "=")) ? key + "=   " : line);
+        final Path file = settingsFile(lines);
+
+        assertThrows(
+            MissingSqlServerSettingException.class,
+            () -> SqlServerSettings.read(file)
+        );
+    }
+
     @Test
     void rejectsAFileThatDoesNotExist() {
         assertThrows(
             UnreadableSqlServerSettingsException.class,
             () -> SqlServerSettings.read(dir.resolve("missing.properties"))
+        );
+    }
+
+    @Test
+    void rejectsAFileThatCannotBeRead() {
+        assertThrows(
+            UnreadableSqlServerSettingsException.class,
+            () -> SqlServerSettings.read(dir)
         );
     }
 }
