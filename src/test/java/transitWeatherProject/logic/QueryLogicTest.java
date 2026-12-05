@@ -4,6 +4,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import transitWeatherProject.logic.domain.ParameterSpec;
 import transitWeatherProject.logic.domain.ParameterType;
@@ -17,7 +20,6 @@ import transitWeatherProject.logic.exceptions.ValueNotADateException;
 import transitWeatherProject.logic.exceptions.ValueNotADecimalNumberException;
 import transitWeatherProject.logic.exceptions.ValueNotATimeException;
 import transitWeatherProject.logic.exceptions.ValueNotAWholeNumberException;
-import transitWeatherProject.persistence.Persistence;
 import transitWeatherProject.persistence.sqlite.SqliteDatabase;
 
 import java.math.BigDecimal;
@@ -26,18 +28,24 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static transitWeatherProject.TestUtils.INSERT_WEATHER;
+import static transitWeatherProject.TestUtils.openDatabaseWithTables;
 
 /**
  * Runs the test-only queries under the test resources against a small SQLite database.
  */
 class QueryLogicTest {
 
+    private static final int ROW_LIMIT = 2;
+    private static final String WEATHER = "TestWeather";
+    private static final String STOPS = "TestStops";
     private static final int WEATHER_DATE_TO = 1;
     private static final int WEATHER_FROM = 2;
     private static final int WEATHER_MAX_HOURS = 3;
@@ -53,20 +61,18 @@ class QueryLogicTest {
     void setUp()
         throws Exception
     {
-        database = SqliteDatabase.open(dir.resolve("test.db"));
-        Persistence.use(database);
-        database.schema().recreateTables();
+        database = openDatabaseWithTables(dir);
         try (Statement st = database.connection().createStatement()) {
             st.execute(
-                "INSERT INTO TimeAndWeather (Date, Time, Temperature, SnowOnGround, WindChill, Precipitation)"
-                + " VALUES ('2023-09-01', '07:00:00', 10.5, 0.0, 10.5, 0.0),"
+                INSERT_WEATHER
+                + "('2023-09-01', '07:00:00', 10.5, 0.0, 10.5, 0.0),"
                 + " ('2023-09-01', '08:00:00', 11.0, 0.0, 11.0, 0.0),"
                 + " ('2023-09-02', '09:00:00', 12.0, 1.5, 12.0, 0.0)"
             );
             st.execute("INSERT INTO Neighborhood VALUES ('Central', 1, 'POLYGON EMPTY')");
             st.execute("INSERT INTO BusStop VALUES ('00100', 'Main', 49.9, -97.1, 'Central')");
         }
-        queries = new TransitWeatherQueryLogic(2);
+        queries = new TransitWeatherQueryLogic(ROW_LIMIT);
     }
 
     @AfterEach
@@ -82,22 +88,29 @@ class QueryLogicTest {
     void showsTheFirstRowsAndSaysWhenThereAreMore()
         throws Exception
     {
-        final QueryResult result = queries.run(queries.prepare("TestWeather"));
+        final QueryResult result = queries.run(queries.prepare(WEATHER));
+
         assertEquals(
             List.of("Date", "Time", "Temperature", "SnowOnGround", "Category"),
             result.columns()
         );
-        assertEquals(2, result.rows().size());
+        assertEquals(ROW_LIMIT, result.rows().size());
         assertTrue(result.moreRows());
         assertEquals(
             List.of("2023-09-01", "07:00:00", "10.5", "0.0", "Off-Peak"),
             result.rows().get(0)
         );
+    }
 
+    @Test
+    void saysNothingMoreWhenEveryRowIsShown()
+        throws Exception
+    {
         final QueryResult exact = queries.run(
-            queries.withInput(queries.prepare("TestWeather"), WEATHER_FROM, "08:00")
+            queries.withInput(queries.prepare(WEATHER), WEATHER_FROM, "08:00")
         );
-        assertEquals(2, exact.rows().size());
+
+        assertEquals(ROW_LIMIT, exact.rows().size());
         assertFalse(exact.moreRows());
     }
 
@@ -109,7 +122,7 @@ class QueryLogicTest {
             st.execute("UPDATE TimeAndWeather SET Category = NULL WHERE Time = '07:00:00'");
         }
         final PreparedQuery query = queries.withInput(
-            queries.prepare("TestWeather"),
+            queries.prepare(WEATHER),
             WEATHER_DATE_TO,
             "2023-09-01"
         );
@@ -121,77 +134,106 @@ class QueryLogicTest {
 
     // ---------- input ----------
 
-    @Test
-    void inputIsTypedBeforeItIsBound()
+    // name, query, parameter, input, expected value
+    static Stream<Arguments> typedInputs() {
+        return Stream.of(
+            Arguments.of("date with surrounding spaces",
+                WEATHER, WEATHER_DATE_TO, " 2023-09-01 ", LocalDate.of(2023, 9, 1)),
+            Arguments.of("time",
+                WEATHER, WEATHER_FROM, "08:30:00", LocalTime.of(8, 30)),
+            Arguments.of("whole number",
+                WEATHER, WEATHER_MAX_HOURS, "12", 12L),
+            Arguments.of("decimal number",
+                STOPS, STOPS_MIN_LATITUDE, "49.5", new BigDecimal("49.5")),
+            Arguments.of("text",
+                STOPS, STOPS_NEIGHBORHOOD, "Central", "Central")
+        );
+    }
+
+    @ParameterizedTest(name = "typed: {0}")
+    @MethodSource("typedInputs")
+    void inputIsTypedBeforeItIsBound(
+        final String name,
+        final String queryId,
+        final int parameter,
+        final String input,
+        final Object expected
+    )
         throws Exception
     {
-        final PreparedQuery weather = queries.prepare("TestWeather");
         assertEquals(
-            LocalDate.of(2023, 9, 1),
-            queries.withInput(weather, WEATHER_DATE_TO, " 2023-09-01 ").values().get(WEATHER_DATE_TO)
+            expected,
+            queries.withInput(queries.prepare(queryId), parameter, input).values().get(parameter)
         );
-        assertEquals(
-            LocalTime.of(8, 30),
-            queries.withInput(weather, WEATHER_FROM, "08:30:00").values().get(WEATHER_FROM)
-        );
-        assertEquals(
-            12L,
-            queries.withInput(weather, WEATHER_MAX_HOURS, "12").values().get(WEATHER_MAX_HOURS)
+    }
+
+    @Test
+    void blankTextTurnsAFilterOff()
+        throws Exception
+    {
+        final PreparedQuery central = queries.withInput(
+            queries.prepare(STOPS),
+            STOPS_NEIGHBORHOOD,
+            "Central"
         );
 
-        final PreparedQuery stops = queries.prepare("TestStops");
-        assertEquals(
-            new BigDecimal("49.5"),
-            queries.withInput(stops, STOPS_MIN_LATITUDE, "49.5").values().get(STOPS_MIN_LATITUDE)
-        );
-        final PreparedQuery central = queries.withInput(stops, STOPS_NEIGHBORHOOD, "Central");
-        assertEquals("Central", central.values().get(STOPS_NEIGHBORHOOD));
         assertNull(queries.withInput(central, STOPS_NEIGHBORHOOD, "  ").values().get(STOPS_NEIGHBORHOOD));
-        assertEquals(1, queries.run(central).rows().size());
+    }
+
+    @Test
+    void aTextFilterMatchesExactly()
+        throws Exception
+    {
+        final PreparedQuery stops = queries.prepare(STOPS);
+
+        assertEquals(
+            1,
+            queries.run(queries.withInput(stops, STOPS_NEIGHBORHOOD, "Central")).rows().size()
+        );
         assertEquals(
             0,
             queries.run(queries.withInput(stops, STOPS_NEIGHBORHOOD, "North")).rows().size()
         );
     }
 
-    @Test
-    void invalidInputIsRejectedBeforeItReachesTheDatabase()
+    // name, query, parameter, input, expected exception
+    static Stream<Arguments> invalidInputs() {
+        return Stream.of(
+            Arguments.of("impossible date",
+                WEATHER, WEATHER_DATE_TO, "2023-02-30", ValueNotADateException.class),
+            Arguments.of("SQL as a date",
+                WEATHER, WEATHER_DATE_TO, "'; DROP", ValueNotADateException.class),
+            Arguments.of("impossible time",
+                WEATHER, WEATHER_FROM, "25:00", ValueNotATimeException.class),
+            Arguments.of("decimal as a whole number",
+                WEATHER, WEATHER_MAX_HOURS, "1.5", ValueNotAWholeNumberException.class),
+            Arguments.of("whole number below its minimum",
+                WEATHER, WEATHER_MAX_HOURS, "0", ValueBelowMinimumException.class),
+            Arguments.of("whole number above its maximum",
+                WEATHER, WEATHER_MAX_HOURS, "25", ValueAboveMaximumException.class),
+            Arguments.of("text as a decimal number",
+                STOPS, STOPS_MIN_LATITUDE, "north", ValueNotADecimalNumberException.class),
+            Arguments.of("decimal number above its maximum",
+                STOPS, STOPS_MIN_LATITUDE, "90.1", ValueAboveMaximumException.class)
+        );
+    }
+
+    @ParameterizedTest(name = "rejects: {0}")
+    @MethodSource("invalidInputs")
+    void invalidInputIsRejectedBeforeItReachesTheDatabase(
+        final String name,
+        final String queryId,
+        final int parameter,
+        final String input,
+        final Class<? extends Exception> expected
+    )
         throws Exception
     {
-        final PreparedQuery weather = queries.prepare("TestWeather");
-        assertThrows(
-            ValueNotADateException.class,
-            () -> queries.withInput(weather, WEATHER_DATE_TO, "2023-02-30")
-        );
-        assertThrows(
-            ValueNotADateException.class,
-            () -> queries.withInput(weather, WEATHER_DATE_TO, "'; DROP")
-        );
-        assertThrows(
-            ValueNotATimeException.class,
-            () -> queries.withInput(weather, WEATHER_FROM, "25:00")
-        );
-        assertThrows(
-            ValueNotAWholeNumberException.class,
-            () -> queries.withInput(weather, WEATHER_MAX_HOURS, "1.5")
-        );
-        assertThrows(
-            ValueBelowMinimumException.class,
-            () -> queries.withInput(weather, WEATHER_MAX_HOURS, "0")
-        );
-        assertThrows(
-            ValueAboveMaximumException.class,
-            () -> queries.withInput(weather, WEATHER_MAX_HOURS, "25")
-        );
+        final PreparedQuery query = queries.prepare(queryId);
 
-        final PreparedQuery stops = queries.prepare("TestStops");
         assertThrows(
-            ValueNotADecimalNumberException.class,
-            () -> queries.withInput(stops, STOPS_MIN_LATITUDE, "north")
-        );
-        assertThrows(
-            ValueAboveMaximumException.class,
-            () -> queries.withInput(stops, STOPS_MIN_LATITUDE, "90.1")
+            expected,
+            () -> queries.withInput(query, parameter, input)
         );
     }
 
@@ -232,12 +274,12 @@ class QueryLogicTest {
         throws Exception
     {
         final PreparedQuery stops = queries.withInput(
-            queries.prepare("TestStops"),
+            queries.prepare(STOPS),
             STOPS_NEIGHBORHOOD,
             "Central' OR '1'='1"
         );
 
         assertEquals(0, queries.run(stops).rows().size());
-        assertEquals(1, queries.run(queries.prepare("TestStops")).rows().size());
+        assertEquals(1, queries.run(queries.prepare(STOPS)).rows().size());
     }
 }

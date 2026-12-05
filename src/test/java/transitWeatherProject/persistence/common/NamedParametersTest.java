@@ -1,10 +1,14 @@
 package transitWeatherProject.persistence.common;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import transitWeatherProject.logic.domain.PreparedQuery;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -41,19 +45,26 @@ class NamedParametersTest {
 
     // ---------- invalid SQL ----------
 
-    @Test
-    void rejectsAnUndeclaredName() {
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> NamedParameters.toPositional("SELECT :Missing LIMIT :RowLimit", List.of("Start"))
+    // name, SQL, the query's parameters
+    static Stream<Arguments> invalidSql() {
+        return Stream.of(
+            Arguments.of("an undeclared name",
+                "SELECT :Missing LIMIT :RowLimit", List.of("Start")),
+            Arguments.of("an unnamed placeholder",
+                "SELECT ? LIMIT :RowLimit", List.of())
         );
     }
 
-    @Test
-    void rejectsAnUnnamedPlaceholder() {
+    @ParameterizedTest(name = "rejects {0}")
+    @MethodSource("invalidSql")
+    void rejectsInvalidSql(
+        final String name,
+        final String sql,
+        final List<String> parameterNames
+    ) {
         assertThrows(
             IllegalArgumentException.class,
-            () -> NamedParameters.toPositional("SELECT ? LIMIT :RowLimit", List.of())
+            () -> NamedParameters.toPositional(sql, parameterNames)
         );
     }
 }

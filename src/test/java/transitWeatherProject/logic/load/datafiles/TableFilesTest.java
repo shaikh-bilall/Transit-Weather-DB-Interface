@@ -3,6 +3,8 @@ package transitWeatherProject.logic.load.datafiles;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import transitWeatherProject.logic.load.datafiles.exceptions.MissingDbDirectoryException;
 import transitWeatherProject.logic.load.datafiles.exceptions.SingleFileAndMonthlyShardsException;
@@ -74,15 +76,20 @@ class TableFilesTest {
         );
     }
 
-    @Test
-    void ignoresFilesOutsideTheNamingContract()
+    @ParameterizedTest(name = "ignores {0}")
+    @ValueSource(strings = {
+        "Performance-2023-13.csv",
+        "Performance-2023-9.csv",
+        "Performance.txt",
+        "performance.csv",
+        "PerformanceX.csv"
+    })
+    void ignoresAFileOutsideTheNamingContract(
+        final String name
+    )
         throws Exception
     {
-        touch("Performance-2023-13.csv");   // no month 13
-        touch("Performance-2023-9.csv");    // month must be two digits
-        touch("Performance.txt");
-        touch("performance.csv");           // table names are case-sensitive
-        touch("PerformanceX.csv");
+        touch(name);
 
         assertEquals(
             List.of(),

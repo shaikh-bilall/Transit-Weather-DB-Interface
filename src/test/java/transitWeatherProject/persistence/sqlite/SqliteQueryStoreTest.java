@@ -23,11 +23,25 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static transitWeatherProject.TestUtils.INSERT_WEATHER;
+import static transitWeatherProject.TestUtils.openDatabaseWithTables;
 
 /**
  * Uses the test-only query specs and SQL under the test resources.
  */
 class SqliteQueryStoreTest {
+
+    private static final long ENOUGH_ROWS = 10;
+    private static final long ONE_ROW = 1;
+
+    private static final String STOPS = "TestStops";
+    private static final String WEATHER = "TestWeather";
+    private static final int STOPS_NEIGHBORHOOD = 0;
+    private static final int STOPS_MIN_LATITUDE = 1;
+    private static final int WEATHER_DATE_FROM = 0;
+    private static final int WEATHER_DATE_TO = 1;
+    private static final int WEATHER_FROM = 2;
+    private static final int WEATHER_MAX_HOURS = 3;
 
     @TempDir
     Path dir;
@@ -37,8 +51,7 @@ class SqliteQueryStoreTest {
     void setUp()
         throws Exception
     {
-        database = SqliteDatabase.open(dir.resolve("test.db"));
-        database.schema().recreateTables();
+        database = openDatabaseWithTables(dir);
     }
 
     @AfterEach
@@ -58,8 +71,8 @@ class SqliteQueryStoreTest {
             st.execute("INSERT INTO BusStop VALUES ('00100', 'Main', 49.9, -97.1, 'Central')");
             st.execute("INSERT INTO BusStop VALUES ('10001', 'Osborne', 49.87, -97.14, 'North')");
             st.execute(
-                "INSERT INTO TimeAndWeather (Date, Time, Temperature, SnowOnGround, WindChill, Precipitation)"
-                + " VALUES ('2023-09-01', '07:00:00', 10.5, 0.0, 10.5, 0.0),"
+                INSERT_WEATHER
+                + "('2023-09-01', '07:00:00', 10.5, 0.0, 10.5, 0.0),"
                 + " ('2023-09-02', '08:00:00', 11.0, 0.0, 11.0, 0.0)"
             );
         }
@@ -102,7 +115,7 @@ class SqliteQueryStoreTest {
     void readsTheSharedSpecAndThisDatabasesSql()
         throws Exception
     {
-        final PreparedQuery query = database.queries().query("TestStops");
+        final PreparedQuery query = database.queries().query(STOPS);
 
         assertEquals("Stops in a neighbourhood", query.title());
         assertEquals(
@@ -118,58 +131,91 @@ class SqliteQueryStoreTest {
             ),
             query.parameters()
         );
-        assertEquals(List.of(0, 0, 1, PreparedQuery.ROW_LIMIT), query.bindingOrder());
+        assertEquals(
+            List.of(STOPS_NEIGHBORHOOD, STOPS_NEIGHBORHOOD, STOPS_MIN_LATITUDE, PreparedQuery.ROW_LIMIT),
+            query.bindingOrder()
+        );
         assertTrue(query.sql().contains("(? IS NULL OR NeighborhoodName = ?)"), query.sql());
         assertTrue(query.sql().contains("'Closed: :Neighborhood'"), query.sql());
     }
 
     @Test
-    void rangeDefaultsAreTheDataEndsAndExactMatchDefaultsAreNull()
+    void exactMatchDefaultsAreNullAndRangeDefaultsAreTheDataEnds()
         throws Exception
     {
         insertFixture();
 
-        final PreparedQuery stops = database.queries().query("TestStops");
-        assertNull(stops.values().get(0));
-        assertEquals(new BigDecimal("49.87"), stops.values().get(1));
+        final PreparedQuery stops = database.queries().query(STOPS);
+        assertNull(stops.values().get(STOPS_NEIGHBORHOOD));
+        assertEquals(new BigDecimal("49.87"), stops.values().get(STOPS_MIN_LATITUDE));
 
-        final PreparedQuery weather = database.queries().query("TestWeather");
-        assertEquals(LocalDate.of(2023, 9, 1), weather.values().get(0));
-        assertEquals(LocalDate.of(2023, 9, 2), weather.values().get(1));
-        assertEquals(LocalTime.of(7, 0), weather.values().get(2));
-        assertNull(weather.values().get(3));
+        final PreparedQuery weather = database.queries().query(WEATHER);
+        assertEquals(LocalDate.of(2023, 9, 1), weather.values().get(WEATHER_DATE_FROM));
+        assertEquals(LocalDate.of(2023, 9, 2), weather.values().get(WEATHER_DATE_TO));
+        assertEquals(LocalTime.of(7, 0), weather.values().get(WEATHER_FROM));
+        assertNull(weather.values().get(WEATHER_MAX_HOURS));
     }
 
     @Test
     void defaultsFollowTheDataEachTimeAQueryIsPrepared()
         throws Exception
     {
-        assertNull(database.queries().query("TestWeather").values().get(0));
+        assertNull(database.queries().query(WEATHER).values().get(WEATHER_DATE_FROM));
         insertFixture();
-        assertEquals(LocalDate.of(2023, 9, 1), database.queries().query("TestWeather").values().get(0));
+        assertEquals(
+            LocalDate.of(2023, 9, 1),
+            database.queries().query(WEATHER).values().get(WEATHER_DATE_FROM)
+        );
     }
 
     // ---------- binding ----------
 
     @Test
-    void boundValuesFilterLikeTheStoredText()
+    void boundTextFiltersLikeTheStoredText()
+        throws Exception
+    {
+        insertFixture();
+        final PreparedQuery stops = database.queries().query(STOPS);
+
+        assertEquals(
+            List.of(List.of("00100", "Main"), List.of("10001", "Osborne")),
+            run(stops, ENOUGH_ROWS)
+        );
+        assertEquals(
+            List.of(List.of("00100", "Main")),
+            run(stops.withValue(STOPS_NEIGHBORHOOD, "Central"), ENOUGH_ROWS)
+        );
+    }
+
+    @Test
+    void theBoundRowLimitCutsTheResult()
         throws Exception
     {
         insertFixture();
 
-        final PreparedQuery stops = database.queries().query("TestStops");
-        assertEquals(List.of(List.of("00100", "Main"), List.of("10001", "Osborne")), run(stops, 10));
-        assertEquals(List.of(List.of("00100", "Main")), run(stops.withValue(0, "Central"), 10));
-        assertEquals(List.of(List.of("00100", "Main")), run(stops, 1));
+        assertEquals(
+            List.of(List.of("00100", "Main")),
+            run(database.queries().query(STOPS), ONE_ROW)
+        );
+    }
 
-        final PreparedQuery weather = database.queries().query("TestWeather");
+    @Test
+    void boundDatesTimesAndNumbersFilterLikeTheStoredText()
+        throws Exception
+    {
+        insertFixture();
+        final PreparedQuery weather = database.queries().query(WEATHER);
+
         assertEquals(
             List.of(List.of("2023-09-02", "08:00:00")),
-            run(weather.withValue(2, LocalTime.of(7, 30)), 10)
+            run(weather.withValue(WEATHER_FROM, LocalTime.of(7, 30)), ENOUGH_ROWS)
         );
         assertEquals(
             List.of(List.of("2023-09-01", "07:00:00")),
-            run(weather.withValue(1, LocalDate.of(2023, 9, 1)).withValue(3, 5L), 10)
+            run(
+                weather.withValue(WEATHER_DATE_TO, LocalDate.of(2023, 9, 1)).withValue(WEATHER_MAX_HOURS, 5L),
+                ENOUGH_ROWS
+            )
         );
     }
 }
