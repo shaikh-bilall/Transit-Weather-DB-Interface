@@ -65,7 +65,10 @@ class CsvReaderTest {
                 new String[]{"a", "say \"hi\"", "c"}),
             Arguments.of("line break",
                 "a,b,\"two\nlines\"",
-                new String[]{"a", "b", "two\nlines"})
+                new String[]{"a", "b", "two\nlines"}),
+            Arguments.of("empty quoted field",
+                "a,\"\",c",
+                new String[]{"a", "", "c"})
         );
     }
 
@@ -80,6 +83,27 @@ class CsvReaderTest {
     {
         try (CsvReader csv = new CsvReader(write("A,B,C\n" + record + "\n"))) {
             assertArrayEquals(expected, csv.next());
+        }
+    }
+
+    @Test
+    void aFileWithOnlyAHeaderHasNoRecords()
+        throws Exception
+    {
+        try (CsvReader csv = new CsvReader(write("A,B\n"))) {
+            assertEquals(List.of("A", "B"), csv.header());
+            assertNull(csv.next());
+        }
+    }
+
+    @Test
+    void reportsTheFileItReads()
+        throws Exception
+    {
+        final Path file = write("A\n1\n");
+
+        try (CsvReader csv = new CsvReader(file)) {
+            assertEquals(file, csv.path());
         }
     }
 
@@ -112,7 +136,9 @@ class CsvReaderTest {
     static Stream<Arguments> malformedHeaders() {
         return Stream.of(
             Arguments.of("duplicate column", "A,A\n1,2\n", DuplicateCsvColumnException.class),
-            Arguments.of("empty file", "", MissingCsvHeaderException.class)
+            Arguments.of("empty file", "", MissingCsvHeaderException.class),
+            Arguments.of("blank lines only", "\n\n", MissingCsvHeaderException.class),
+            Arguments.of("unterminated quote", "\"A,B\n", UnterminatedQuotedFieldException.class)
         );
     }
 

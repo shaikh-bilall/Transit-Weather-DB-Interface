@@ -51,6 +51,25 @@ class TableFilesTest {
     // ---------- finding a table's files ----------
 
     @Test
+    void theTablesFilesAreInTheDataFoldersDbFolder()
+        throws Exception
+    {
+        assertEquals(dataDir.resolve(TableFiles.DB_DIR), new TableFiles(dataDir).dbDir());
+    }
+
+    @Test
+    void aTableWithoutFilesHasNone()
+        throws Exception
+    {
+        touch("BusStop.csv");
+
+        assertEquals(
+            List.of(),
+            new TableFiles(dataDir).forTable("BusRoute")
+        );
+    }
+
+    @Test
     void findsASingleTableFile()
         throws Exception
     {
