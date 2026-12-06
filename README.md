@@ -62,18 +62,21 @@ From the project directory, run:
 java -jar target/Transit-Weather-DB-Interface.jar
 ```
 
-The application connects to SQL Server with the settings in `sqlserver.properties`, creates the tables if they don't exist yet, and shows a menu:
+The application connects to SQL Server with the settings in `sqlserver.properties`, creates the tables if they don't exist yet, and shows a header with the database and the first and last date it has data for, followed by a menu:
 
-| Choice                                  | What it does                                                                                     |
-|-----------------------------------------|--------------------------------------------------------------------------------------------------|
-| Run a predefined query                  | Runs one of the 25 analysis queries with parameters you enter.                                   |
-| Browse a table                          | Shows the rows of one of the 8 tables, filtered by values you enter.                             |
-| Delete all data                         | Empties every table.                                                                             |
-| Repopulate from the data folder         | Deletes all data, then inserts every file in `data/db/`.                                         |
-| Add new data from the data folder       | Inserts the rows in `data/db/` that aren't in the database yet.                                  |
-| Help                                    | Explains the menus and how to enter values.                                                      |
+| Choice       | What it does                                                                        |
+|--------------|-------------------------------------------------------------------------------------|
+| `r`          | Runs one of the 25 analysis queries with parameters you enter.                      |
+| `b`          | Browses one of the 8 tables, filtered by values you enter.                          |
+| `a`          | Adds the rows in `data/db/` that aren't in the database yet.                        |
+| `repopulate` | Deletes all data, then inserts every file in `data/db/` (type the whole word).      |
+| `delete`     | Empties every table (type the whole word).                                          |
+| `h`          | Explains the menus and how to enter values.                                         |
+| `q`          | Quits.                                                                              |
 
-To fill a new database, choose **Repopulate**. Each query asks for its parameters one at a time; press Enter to keep the value shown in brackets. A value that can't be used, such as a route number that isn't in the data, is explained and asked for again. A result shows at most 25 rows and says when more rows match.
+Adding, repopulating and deleting each say what they will do and ask you to confirm with `yes` or `no`. To fill a new database, type **repopulate**. Each query asks for its parameters one at a time; press Enter to keep the value shown in brackets. A value that can't be used, such as a route number that isn't in the data, is explained and asked for again. A result shows at most 25 rows and says when more rows match.
+
+The interface reports in the same style as the pipeline: a line such as `Load Success: …` (green) when an action completes, and `Load Failure: …` (red) when it doesn't. Anything else off the happy path is red too: an answer that can't be used, an action you declined, and rows a load rejected or removed. Colour is shown only on a terminal, and setting the `NO_COLOR` environment variable turns it off.
 
 Optional settings go after the jar's name, for example:
 

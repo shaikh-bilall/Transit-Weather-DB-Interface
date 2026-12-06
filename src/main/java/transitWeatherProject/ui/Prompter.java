@@ -13,33 +13,40 @@ import java.io.PrintStream;
  */
 final class Prompter {
 
+    /**
+     * The choice that goes back instead of picking an entry.
+     */
+    static final int BACK = 0;
+
     private static final int NOT_A_CHOICE = -1;
+    private static final String YES = "yes";
+    private static final String NO = "no";
 
     private final BufferedReader in;
     private final PrintStream out;
-    private final Messages messages;
+    private final Report report;
 
     /**
      * Starts reading answers.
      *
      * @param in       the user's input
-     * @param out      the output prompts are written to
-     * @param messages the output errors are written to
+     * @param out    the output prompts are written to
+     * @param report where answers that can't be used are explained
      */
     Prompter(
         final BufferedReader in,
         final PrintStream out,
-        final Messages messages
+        final Report report
     ) {
         checkPrompter(
             in,
             out,
-            messages
+            report
         );
 
         this.in = in;
         this.out = out;
-        this.messages = messages;
+        this.report = report;
     }
 
     /**
@@ -72,83 +79,94 @@ final class Prompter {
     }
 
     /**
-     * Asks for a menu choice until the answer is one of the choices.
+     * Asks for an entry of a numbered list until the answer is one of them, or nothing to go back.
      *
-     * @param highest the highest choice
-     * @return the choice, from 0 to {@code highest}
+     * @param count how many entries the list has
+     * @return the entry's number, from 1 to {@code count}, or {@link #BACK}
      * @throws InputClosedException if the input has ended
      */
-    int choose(
-        final int highest
+    int pick(
+        final int count
     )
         throws IOException,
         InputClosedException
     {
         Preconditions.checkArgument(
-            highest >= 0,
-            "Prompter.choose: highest must not be negative"
+            count > 0,
+            "Prompter.pick: count must be positive"
         );
 
         int choice;
         boolean valid;
         do {
-            choice = number(ask("Choose 0-" + highest + ": "));
-            valid = choice >= 0 && choice <= highest;
+            choice = number(ask("Choose 1-" + count + ", or press Enter to go back: "));
+            valid = choice >= BACK && choice <= count;
             if (!valid) {
-                messages.error("That isn't one of the choices. Enter a number from 0 to " + highest + ".");
+                report.mistake(
+                    "Invalid choice",
+                    "Enter a number from 1 to " + count + ", or press Enter to go back."
+                );
             }
         } while (!valid);
         return choice;
     }
 
     /**
-     * Asks a yes-or-no question until the answer is yes or no.
+     * Warns what an action does, then asks whether to go ahead until the answer is yes or no.
      *
-     * @param question the question
+     * @param warning what the action does
      * @return {@code true} for yes
      * @throws InputClosedException if the input has ended
      */
     boolean confirm(
-        final String question
+        final String warning
     )
         throws IOException,
         InputClosedException
     {
         Preconditions.checkNotNull(
-            question,
-            "Prompter.confirm: question must not be null"
+            warning,
+            "Prompter.confirm: warning must not be null"
         );
 
+        out.println(warning);
         String answer;
         boolean valid;
         do {
-            answer = ask(question + " Continue? (yes/no): ");
-            valid = answer.equalsIgnoreCase("yes") || answer.equalsIgnoreCase("no");
+            answer = ask("Continue? (" + YES + "/" + NO + "): ");
+            valid = answer.equalsIgnoreCase(YES) || answer.equalsIgnoreCase(NO);
             if (!valid) {
-                messages.error("Type yes or no.");
+                report.mistake("Invalid answer", "Type " + YES + " or " + NO + ".");
             }
         } while (!valid);
-        return answer.equalsIgnoreCase("yes");
+        return answer.equalsIgnoreCase(YES);
     }
 
-    // Reads an answer as a menu choice, or as no choice if it isn't a number.
+    // Reads an answer as an entry's number, nothing as going back, and anything else as no entry.
     private static int number(
         final String answer
     ) {
         int number;
-        try {
-            number = Integer.parseInt(answer);
-        } catch (NumberFormatException notANumber) {
-            number = NOT_A_CHOICE;
+        if (answer.isEmpty()) {
+            number = BACK;
+        } else {
+            try {
+                number = Integer.parseInt(answer);
+            } catch (NumberFormatException notANumber) {
+                number = NOT_A_CHOICE;
+            }
+            if (number == BACK) {
+                number = NOT_A_CHOICE;
+            }
         }
         return number;
     }
 
-    // Checks that the input and both outputs are given.
+    // Checks that the input, the output and the report are given.
     private static void checkPrompter(
         final BufferedReader in,
         final PrintStream out,
-        final Messages messages
+        final Report report
     ) {
         Preconditions.checkNotNull(
             in,
@@ -159,8 +177,8 @@ final class Prompter {
             "Prompter: out must not be null"
         );
         Preconditions.checkNotNull(
-            messages,
-            "Prompter: messages must not be null"
+            report,
+            "Prompter: report must not be null"
         );
     }
 }

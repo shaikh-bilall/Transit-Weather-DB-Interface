@@ -1,5 +1,6 @@
 package transitWeatherProject.app;
 
+import transitWeatherProject.logic.domain.DataPeriod;
 import transitWeatherProject.logic.domain.Load;
 import transitWeatherProject.logic.domain.ParameterSpec;
 import transitWeatherProject.logic.domain.PreparedQuery;
@@ -32,6 +33,7 @@ import transitWeatherProject.logic.load.datafiles.exceptions.SingleFileAndMonthl
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * What the user can do with the database: run a predefined query, browse a table,
@@ -124,6 +126,14 @@ public interface Application {
         final ParameterSpec parameter,
         final boolean last
     )
+        throws SQLException;
+
+    /**
+     * Finds the period the database has data for.
+     *
+     * @return the period, or empty if the database has no data yet
+     */
+    Optional<DataPeriod> dataPeriod()
         throws SQLException;
 
     /**

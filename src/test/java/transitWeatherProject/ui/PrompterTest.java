@@ -17,12 +17,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PrompterTest {
 
-    // Reads the given typed input, writing prompts and errors where they're thrown away.
+    // Reads the given typed input, writing prompts and explanations where they're thrown away.
     private static Prompter typed(
         final String input
     ) {
-        final PrintStream out = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
-        return new Prompter(new BufferedReader(new StringReader(input)), out, new Messages(out, false));
+        return typed(input, new ByteArrayOutputStream());
+    }
+
+    // Reads the given typed input, writing prompts and explanations as plain text into the given bytes.
+    private static Prompter typed(
+        final String input,
+        final ByteArrayOutputStream bytes
+    ) {
+        final PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+        final Report report = new Report(out, new Terminal(false, false, true));
+        return new Prompter(new BufferedReader(new StringReader(input)), out, report);
     }
 
     // ---------- answers ----------
@@ -57,59 +66,85 @@ class PrompterTest {
         throws Exception
     {
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        final PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
-        final Prompter prompter = new Prompter(
-            new BufferedReader(new StringReader("x\n")),
-            out,
-            new Messages(out, false)
-        );
 
-        prompter.ask("Destination: ");
+        typed("x\n", bytes).ask("Destination: ");
 
         assertTrue(bytes.toString(StandardCharsets.UTF_8).contains("Destination: "));
     }
 
-    // ---------- menu choices ----------
+    // ---------- picking from a list ----------
 
     @Test
-    void acceptsEveryChoiceFromZeroToTheHighest()
+    void acceptsEveryEntryFromOneToTheCount()
         throws Exception
     {
-        assertEquals(0, typed("0\n").choose(3));
-        assertEquals(3, typed("3\n").choose(3));
+        assertEquals(1, typed("1\n").pick(3));
+        assertEquals(3, typed("3\n").pick(3));
     }
 
     @Test
-    void asksAgainUntilTheAnswerIsOneOfTheChoices()
+    void nothingTypedGoesBack()
         throws Exception
     {
-        assertEquals(2, typed("4\n-1\nabc\n\n2\n").choose(3));
+        assertEquals(Prompter.BACK, typed("\n").pick(3));
     }
 
     @Test
-    void anEndedInputHasNoChoice() {
+    void asksAgainUntilTheAnswerIsAnEntryOrNothing()
+        throws Exception
+    {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+
+        assertEquals(2, typed("4\n0\n-1\nabc\n2\n", bytes).pick(3));
+        assertTrue(
+            bytes.toString(StandardCharsets.UTF_8).contains(
+                "  Invalid choice: Enter a number from 1 to 3, or press Enter to go back."
+            )
+        );
+    }
+
+    @Test
+    void anEndedInputHasNoPick() {
         assertThrows(
             InputClosedException.class,
-            () -> typed("9\n").choose(3)
+            () -> typed("9\n").pick(3)
         );
     }
 
     // ---------- yes or no ----------
 
     @Test
+    void showsTheWarningBeforeAsking()
+        throws Exception
+    {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+
+        typed("yes\n", bytes).confirm("This deletes every row.");
+
+        final String output = bytes.toString(StandardCharsets.UTF_8);
+        assertTrue(
+            output.startsWith("This deletes every row." + System.lineSeparator() + "Continue?"),
+            output
+        );
+    }
+
+    @Test
     void yesIsTrueAndNoIsFalse()
         throws Exception
     {
         assertTrue(typed("yes\n").confirm("Delete?"));
-        assertFalse(typed("no\n").confirm("Delete?"));
+        assertFalse(typed("NO\n").confirm("Delete?"));
     }
 
     @Test
     void asksAgainUntilTheAnswerIsYesOrNo()
         throws Exception
     {
-        assertTrue(typed("y\nmaybe\n\nyes\n").confirm("Delete?"));
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+
+        assertTrue(typed("y\nmaybe\n\nyes\n", bytes).confirm("Delete?"));
         assertFalse(typed("n\nno\n").confirm("Delete?"));
+        assertTrue(bytes.toString(StandardCharsets.UTF_8).contains("  Invalid answer: Type yes or no."));
     }
 
     @Test

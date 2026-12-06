@@ -3,6 +3,7 @@ package transitWeatherProject.logic;
 import com.google.common.base.Preconditions;
 
 import transitWeatherProject.logic.domain.ColumnRef;
+import transitWeatherProject.logic.domain.DataPeriod;
 import transitWeatherProject.logic.domain.ParameterSpec;
 import transitWeatherProject.logic.domain.ParameterType;
 import transitWeatherProject.logic.domain.PreparedQuery;
@@ -31,6 +32,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The {@link QueryLogic} of the transit and weather database.
@@ -39,6 +41,8 @@ public final class TransitWeatherQueryLogic implements QueryLogic {
 
     private static final String START_DATE = "StartDate";
     private static final String END_DATE = "EndDate";
+    // Every dated row refers to an hour of weather, so these dates span all the data.
+    private static final ColumnRef DATES = new ColumnRef("TimeAndWeather", "Date");
 
     private final int rowLimit;
 
@@ -202,6 +206,28 @@ public final class TransitWeatherQueryLogic implements QueryLogic {
         );
 
         return Persistence.get().queries().columnEnd(parameter.knownValues().get(), last, parameter.type());
+    }
+
+    /**
+     * Finds the period the database has data for.
+     *
+     * @return the period, or empty if the database has no data yet
+     */
+    @Override
+    public Optional<DataPeriod> dataPeriod()
+        throws SQLException
+    {
+        final QueryStore store = Persistence.get().queries();
+        final Optional<DataPeriod> period;
+        if (
+            store.columnEnd(DATES, false, ParameterType.DATE) instanceof LocalDate first &&
+            store.columnEnd(DATES, true, ParameterType.DATE) instanceof LocalDate last
+        ) {
+            period = Optional.of(new DataPeriod(first, last));
+        } else {
+            period = Optional.empty();
+        }
+        return period;
     }
 
     /**

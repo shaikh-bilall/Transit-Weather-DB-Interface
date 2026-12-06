@@ -17,22 +17,29 @@ import java.util.function.Function;
 final class LoadSummaryPrinter {
 
     private final PrintStream out;
+    private final Terminal terminal;
 
     /**
      * Starts showing summaries on an output.
      *
-     * @param out the output
+     * @param out      the output
+     * @param terminal how the output is shown
      */
     LoadSummaryPrinter(
-        final PrintStream out
+        final PrintStream out,
+        final Terminal terminal
     ) {
-        checkLoadSummaryPrinter(out);
+        checkLoadSummaryPrinter(
+            out,
+            terminal
+        );
 
         this.out = out;
+        this.terminal = terminal;
     }
 
     /**
-     * Shows each table's counts, then why rows were rejected or removed.
+     * Shows each table's counts, then why rows were rejected or removed, highlighted as problems.
      *
      * @param report the load's report
      */
@@ -52,13 +59,18 @@ final class LoadSummaryPrinter {
         out.println();
     }
 
-    // Checks that the output is given.
+    // Checks that the output and the terminal are given.
     private static void checkLoadSummaryPrinter(
-        final PrintStream out
+        final PrintStream out,
+        final Terminal terminal
     ) {
         Preconditions.checkNotNull(
             out,
             "LoadSummaryPrinter: out must not be null"
+        );
+        Preconditions.checkNotNull(
+            terminal,
+            "LoadSummaryPrinter: terminal must not be null"
         );
     }
 
@@ -93,7 +105,7 @@ final class LoadSummaryPrinter {
             final ReasonTally reasons = tally.apply(tableStats);
             if (!reasons.byReason().isEmpty()) {
                 out.println();
-                out.println(String.format(headingFormat, tableStats.table));
+                out.println(terminal.paint(String.format(headingFormat, tableStats.table), Terminal.RED));
                 printReasonLines(reasons);
             }
         }

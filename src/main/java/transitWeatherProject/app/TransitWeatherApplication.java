@@ -4,6 +4,7 @@ import com.google.common.base.Preconditions;
 
 import transitWeatherProject.logic.LoadLogic;
 import transitWeatherProject.logic.QueryLogic;
+import transitWeatherProject.logic.domain.DataPeriod;
 import transitWeatherProject.logic.domain.Load;
 import transitWeatherProject.logic.domain.ParameterSpec;
 import transitWeatherProject.logic.domain.PreparedQuery;
@@ -36,6 +37,7 @@ import transitWeatherProject.logic.load.datafiles.exceptions.SingleFileAndMonthl
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The {@link Application} of the transit and weather database.
@@ -199,6 +201,18 @@ public final class TransitWeatherApplication implements Application {
         );
 
         return queries.dataEnd(parameter, last);
+    }
+
+    /**
+     * Finds the period the database has data for.
+     *
+     * @return the period, or empty if the database has no data yet
+     */
+    @Override
+    public Optional<DataPeriod> dataPeriod()
+        throws SQLException
+    {
+        return queries.dataPeriod();
     }
 
     /**

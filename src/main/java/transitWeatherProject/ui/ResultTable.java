@@ -19,22 +19,29 @@ final class ResultTable {
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?([eE][-+]?\\d+)?");
 
     private final PrintStream out;
+    private final String ruleGlyph;
 
     /**
      * Starts showing results on an output.
      *
-     * @param out the output
+     * @param out      the output
+     * @param terminal how the output is shown
      */
     ResultTable(
-        final PrintStream out
+        final PrintStream out,
+        final Terminal terminal
     ) {
-        checkResultTable(out);
+        checkResultTable(
+            out,
+            terminal
+        );
 
         this.out = out;
+        this.ruleGlyph = terminal.glyphs().rule();
     }
 
     /**
-     * Shows a result and how many rows it has.
+     * Shows a result's rows: a single row in full, several as a table, and nothing if none match.
      *
      * @param result the result
      */
@@ -46,34 +53,30 @@ final class ResultTable {
             "ResultTable.print: result must not be null"
         );
 
-        if (result.rows().isEmpty()) {
-            out.println("No rows match.");
-        } else if (
+        if (
             result.rows().size() == 1 &&
             !result.moreRows()
         ) {
+            out.println();
             printRecord(result.columns(), result.rows().getFirst());
-        } else {
+        } else if (!result.rows().isEmpty()) {
+            out.println();
             printTable(result);
-        }
-
-        if (result.moreRows()) {
-            out.printf(
-                "Showing the first %d rows; more rows match. Change the parameters to narrow the result.%n",
-                result.rows().size()
-            );
-        } else {
-            out.printf("%d row%s.%n", result.rows().size(), (result.rows().size() == 1) ? "" : "s");
         }
     }
 
-    // Checks that the output is given.
+    // Checks that the output and the terminal are given.
     private static void checkResultTable(
-        final PrintStream out
+        final PrintStream out,
+        final Terminal terminal
     ) {
         Preconditions.checkNotNull(
             out,
             "ResultTable: out must not be null"
+        );
+        Preconditions.checkNotNull(
+            terminal,
+            "ResultTable: terminal must not be null"
         );
     }
 
@@ -136,12 +139,12 @@ final class ResultTable {
     }
 
     // Writes the line under the table's headings.
-    private static String rule(
+    private String rule(
         final int[] widths
     ) {
         final List<String> dashes = new ArrayList<>(widths.length);
         for (int width : widths) {
-            dashes.add("-".repeat(width));
+            dashes.add(ruleGlyph.repeat(width));
         }
         return "  " + String.join("  ", dashes);
     }

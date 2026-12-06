@@ -16,13 +16,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LoadSummaryPrinterTest {
 
-    // Shows a load's summary and returns what was printed.
+    // Shows a load's summary, in colour or not, and returns what was printed.
+    private static String shown(
+        final LoadReport report,
+        final boolean colour
+    ) {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        final PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+        new LoadSummaryPrinter(out, new Terminal(false, colour, true)).print(report);
+        return bytes.toString(StandardCharsets.UTF_8);
+    }
+
+    // Shows a load's summary without colour and returns what was printed.
     private static String shown(
         final LoadReport report
     ) {
-        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        new LoadSummaryPrinter(new PrintStream(bytes, true, StandardCharsets.UTF_8)).print(report);
-        return bytes.toString(StandardCharsets.UTF_8);
+        return shown(report, false);
     }
 
     // Counts for a table that rejected one row and had one removed.
@@ -59,6 +68,14 @@ class LoadSummaryPrinterTest {
         for (String text : List.of("bad stop name", "BusStop.csv:4", "orphaned stop", "20000")) {
             assertTrue(output.contains(text), text + " in:\n" + output);
         }
+    }
+
+    @Test
+    void highlightsWhyRowsWereRejectedOrRemovedAsProblems() {
+        final String output = shown(new LoadReport(List.of(stopsWithProblems())), true);
+
+        assertTrue(output.contains(Terminal.RED + "Rejected BusStop rows:" + Terminal.RESET), output);
+        assertTrue(output.contains(Terminal.RED + "Removed BusStop rows"), output);
     }
 
     @Test

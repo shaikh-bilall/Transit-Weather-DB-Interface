@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import transitWeatherProject.logic.LoadLogic;
 import transitWeatherProject.logic.QueryLogic;
+import transitWeatherProject.logic.domain.DataPeriod;
 import transitWeatherProject.logic.domain.IndexStep;
 import transitWeatherProject.logic.domain.Load;
 import transitWeatherProject.logic.domain.LoadReport;
@@ -19,6 +20,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -94,6 +96,11 @@ class TransitWeatherApplicationTest {
             final boolean last
         ) {
             return (last) ? LocalDate.of(2025, 4, 30) : LocalDate.of(2023, 9, 1);
+        }
+
+        @Override
+        public Optional<DataPeriod> dataPeriod() {
+            return Optional.of(new DataPeriod(LocalDate.of(2023, 9, 1), LocalDate.of(2025, 4, 30)));
         }
 
         @Override

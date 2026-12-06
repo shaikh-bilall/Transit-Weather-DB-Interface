@@ -13,12 +13,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResultTableTest {
 
-    // Shows a result and returns what was printed.
+    // Shows a result on a plain output that can draw boxes, and returns what was printed.
     private static String shown(
         final QueryResult result
     ) {
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        new ResultTable(new PrintStream(bytes, true, StandardCharsets.UTF_8)).print(result);
+        final PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+        new ResultTable(out, new Terminal(false, false, true)).print(result);
         return bytes.toString(StandardCharsets.UTF_8);
     }
 
@@ -45,14 +46,14 @@ class ResultTableTest {
     }
 
     @Test
-    void showsHowManyRowsTheResultHas() {
+    void showsSeveralRowsAsATableUnderARule() {
         final String output = shown(new QueryResult(
-            List.of("A"),
+            List.of("Route"),
             List.of(List.of("x"), List.of("y"), List.of("z")),
             false
         ));
 
-        assertTrue(output.contains("3"), output);
+        assertTrue(output.contains("  Route" + System.lineSeparator() + "  ─────"), output);
     }
 
     @Test
@@ -69,9 +70,9 @@ class ResultTableTest {
     }
 
     @Test
-    void showsThatAnEmptyResultHasNoRows() {
+    void showsNothingForAResultWithoutRows() {
         final String output = shown(new QueryResult(List.of("A"), List.of(), false));
 
-        assertTrue(output.contains("0"), output);
+        assertTrue(output.isEmpty(), output);
     }
 }

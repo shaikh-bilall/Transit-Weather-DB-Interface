@@ -90,22 +90,33 @@ public final class Main {
             final BufferedReader in = new BufferedReader(
                 new InputStreamReader(System.in, Charset.defaultCharset())
             );
-            finished = new TerminalUi(app, in, System.out).run();
+            finished = new TerminalUi(app, in, System.out, describe(options)).run();
         } catch (UnreadableSqlServerSettingsException e) {
-            System.err.println(
+            TerminalUi.startupFailure(
+                System.err,
                 options.sqlServerSettings() + " couldn't be read. Create it as the README describes,"
                 + " or use --db FILE for a local SQLite database."
             );
         } catch (MissingSqlServerSettingException e) {
-            System.err.println(
+            TerminalUi.startupFailure(
+                System.err,
                 options.sqlServerSettings() + " must set server, database, user and password."
             );
         } catch (SQLException e) {
-            System.err.println("The database couldn't be opened: " + e.getMessage());
+            TerminalUi.startupFailure(System.err, "The database couldn't be opened: " + e.getMessage());
         } catch (IOException e) {
-            System.err.println("Input couldn't be read: " + e.getMessage());
+            TerminalUi.startupFailure(System.err, "Input couldn't be read: " + e.getMessage());
         }
         return finished;
+    }
+
+    // Names the database the options choose, as the interface's header shows it.
+    private static String describe(
+        final Options options
+    ) {
+        return options.sqliteDatabase()
+            .map(file -> "SQLite " + file)
+            .orElse("SQL Server via " + options.sqlServerSettings());
     }
 
     // Opens the SQLite file if one was given, or else the SQL Server database the settings file describes.
@@ -136,7 +147,7 @@ public final class Main {
     private static void exitWithUsage(
         final String problem
     ) {
-        System.err.println("Error: " + problem);
+        TerminalUi.startupFailure(System.err, problem);
         System.err.println(OptionsParser.USAGE);
         System.exit(EXIT_BAD_ARGUMENTS);
     }

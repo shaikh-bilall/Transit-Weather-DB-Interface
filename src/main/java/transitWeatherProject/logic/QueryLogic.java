@@ -1,5 +1,6 @@
 package transitWeatherProject.logic;
 
+import transitWeatherProject.logic.domain.DataPeriod;
 import transitWeatherProject.logic.domain.ParameterSpec;
 import transitWeatherProject.logic.domain.PreparedQuery;
 import transitWeatherProject.logic.domain.QueryEntry;
@@ -19,6 +20,7 @@ import transitWeatherProject.logic.exceptions.ValueNotInDataException;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Predefined queries and table browsing.
@@ -110,6 +112,14 @@ public interface QueryLogic {
         final ParameterSpec parameter,
         final boolean last
     )
+        throws SQLException;
+
+    /**
+     * Finds the period the database has data for.
+     *
+     * @return the period, or empty if the database has no data yet
+     */
+    Optional<DataPeriod> dataPeriod()
         throws SQLException;
 
     /**

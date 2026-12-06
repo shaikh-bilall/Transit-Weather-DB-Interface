@@ -37,7 +37,7 @@ class TerminalUiTest {
     private static final int ROW_LIMIT = 25;
     private static final int BATCH_SIZE = 1000;
     // Quits from the main menu before doing anything, which creates the empty tables.
-    private static final String QUIT = "0\n";
+    private static final String QUIT = "q\n";
 
     @TempDir
     Path dir;
@@ -76,7 +76,8 @@ class TerminalUiTest {
             new TransitWeatherQueryLogic(ROW_LIMIT),
             new TransitWeatherLoadLogic(dir.resolve("data"), BATCH_SIZE)
         );
-        final boolean finished = new TerminalUi(app, new BufferedReader(new StringReader(input)), out).run();
+        final BufferedReader in = new BufferedReader(new StringReader(input));
+        final boolean finished = new TerminalUi(app, in, out, "SQLite test.db").run();
         return new Session(finished, bytes.toString(StandardCharsets.UTF_8));
     }
 
@@ -109,36 +110,98 @@ class TerminalUiTest {
         Files.writeString(db.resolve("BusRoute-2023-01.csv"), "RouteNumber,RouteDestination\n11,Downtown\n");
     }
 
+    // ---------- the header and the menu ----------
+
+    @Test
+    void theHeaderNamesTheDatabaseAndThePeriodItHasDataFor()
+        throws Exception
+    {
+        final Session session = type(QUIT);
+
+        assertTrue(session.output().startsWith(" Transit & Weather Database · Winnipeg"), session.output());
+        assertTrue(session.output().contains(" SQLite test.db · Dates: none yet"), session.output());
+        assertTrue(session.output().contains("Goodbye."), session.output());
+    }
+
+    @Test
+    void theHeaderShowsTheFirstAndLastDateOnceThereIsData()
+        throws Exception
+    {
+        type(QUIT);
+        try (Statement st = database.connection().createStatement()) {
+            st.execute(
+                "INSERT INTO TimeAndWeather (Date, Time, Temperature, SnowOnGround, WindChill, Precipitation)"
+                + " VALUES ('2023-09-01', '08:00:00', 10, 0, 10, 0), ('2024-04-30', '08:00:00', 5, 0, 5, 0)"
+            );
+        }
+
+        final Session session = type(QUIT);
+
+        assertTrue(
+            session.output().contains(" SQLite test.db · Dates: 2023-09-01 to 2024-04-30"),
+            session.output()
+        );
+    }
+
+    @Test
+    void anEmptyAnswerAsksAgainWithoutShowingTheMenuAgain()
+        throws Exception
+    {
+        final Session session = type("\n\nq\n");
+
+        assertEquals(1, session.output().split("\\[q\\] Quit", -1).length - 1, session.output());
+        assertTrue(session.output().contains("Goodbye."), session.output());
+    }
+
+    @Test
+    void aDestructiveChoiceNeedsTheWholeWord()
+        throws Exception
+    {
+        createTablesWithAStop();
+
+        final Session session = type("del\nREPOPULATE\nno\nq\n");
+
+        assertTrue(
+            session.output().contains("  Unknown option: 'del'. Enter r, b, a, repopulate, delete, h, or q."),
+            session.output()
+        );
+        assertTrue(session.output().contains("Repopulating from the data folder"), session.output());
+        assertEquals(1, rows("BusStop"));
+    }
+
     // ---------- queries ----------
 
     @Test
     void aNewDatabaseGetsEmptyTablesSoQueriesRun()
         throws Exception
     {
-        final Session session = type("2\n4\n\n\n0\n0\n");
+        final Session session = type("b\n4\n\n\n\nq\n");
 
         assertTrue(session.finished());
         assertTrue(session.output().contains("Running query..."), session.output());
-        assertTrue(session.output().contains("No rows match."), session.output());
+        assertTrue(session.output().contains("Query Success: no rows match"), session.output());
     }
 
     // name, typed input, expected message
     static Stream<Arguments> badInputs() {
         return Stream.of(
-            Arguments.of("menu choice",
-                "7\nabc\n0\n",
-                "    That isn't one of the choices. Enter a number from 0 to 6."),
+            Arguments.of("menu option",
+                "x\nq\n",
+                "  Unknown option: 'x'. Enter r, b, a, repopulate, delete, h, or q."),
+            Arguments.of("table number",
+                "b\n9\n\nq\n",
+                "  Invalid choice: Enter a number from 1 to 8, or press Enter to go back."),
             Arguments.of("stop not in the data",
-                "2\n4\n\n99999\n\n0\n0\n",
-                "\"99999\" isn't in the data."),
+                "b\n4\n\n99999\n\n\nq\n",
+                "  Invalid stop number: \"99999\" isn't in the data."),
             Arguments.of("category not in the data",
-                "1\n8\n\n\npeak\nPeak\n\n\n\n0\n0\n",
+                "r\n8\n\n\npeak\nPeak\n\n\n\n\nq\n",
                 "\"peak\" isn't in the data. Choose one of: Off-Peak, Peak."),
             Arguments.of("impossible date",
-                "2\n6\n2023-02-30\n2023-01-01\n\n\n0\n0\n",
-                "That isn't a date."),
+                "b\n6\n2023-02-30\n2023-01-01\n\n\n\nq\n",
+                "  Invalid first date: That isn't a date."),
             Arguments.of("cutoff below its minimum",
-                "1\n10\n-1\n\n\n\n\n\n\n\n0\n0\n",
+                "r\n10\n-1\n\n\n\n\n\n\n\n\nq\n",
                 "below the smallest allowed value, 0.")
         );
     }
@@ -161,15 +224,14 @@ class TerminalUiTest {
     }
 
     @Test
-    void theQueryRunsOnceTheAnswerIsCorrectedAndStatusLinesAreNotIndented()
+    void theQueryRunsOnceTheAnswerIsCorrected()
         throws Exception
     {
         createTablesWithAStop();
 
-        final Session session = type("2\n4\n\n99999\n\n0\n0\n");
+        final Session session = type("b\n4\n\n99999\n\n\nq\n");
 
-        assertTrue(session.output().contains("Running query..."), session.output());
-        assertFalse(session.output().contains("    Running query..."), session.output());
+        assertTrue(session.output().contains("Query Success: 1 row ("), session.output());
     }
 
     @Test
@@ -178,10 +240,10 @@ class TerminalUiTest {
     {
         createTablesWithAStop();
 
-        final Session session = type("2\n4\n\n10001\n0\n0\n");
+        final Session session = type("b\n4\n\n10001\n\nq\n");
 
         assertTrue(session.output().contains("  StopName          Main at First"), session.output());
-        assertTrue(session.output().contains("1 row."), session.output());
+        assertTrue(session.output().contains("Query Success: 1 row ("), session.output());
     }
 
     // ---------- deleting and loading ----------
@@ -192,10 +254,10 @@ class TerminalUiTest {
     {
         createTablesWithAStop();
 
-        final Session session = type("3\ny\nno\n0\n");
+        final Session session = type("delete\ny\nno\nq\n");
 
-        assertTrue(session.output().contains("    Type yes or no."), session.output());
-        assertTrue(session.output().contains("Nothing was deleted."), session.output());
+        assertTrue(session.output().contains("  Invalid answer: Type yes or no."), session.output());
+        assertTrue(session.output().contains("Nothing was changed."), session.output());
         assertEquals(1, rows("BusStop"));
     }
 
@@ -205,10 +267,26 @@ class TerminalUiTest {
     {
         createTablesWithAStop();
 
-        final Session session = type("3\nyes\n0\n");
+        final Session session = type("delete\nyes\nq\n");
 
-        assertTrue(session.output().contains("All data was deleted."), session.output());
+        assertTrue(session.output().contains("Delete Success: all data was deleted"), session.output());
+        assertTrue(session.output().contains("Delete completed successfully"), session.output());
+        assertTrue(session.output().contains(" SQLite test.db · Dates: none yet"), session.output());
         assertEquals(0, rows("BusStop"));
+    }
+
+    @Test
+    void addingDataAsksFirst()
+        throws Exception
+    {
+        createTablesWithAStop();
+        writeConflictingFiles();
+
+        final Session session = type("a\nno\nq\n");
+
+        assertTrue(session.output().contains("Adding new data from the data folder"), session.output());
+        assertTrue(session.output().contains("Nothing was changed."), session.output());
+        assertFalse(session.output().contains("Failure"), session.output());
     }
 
     @Test
@@ -217,12 +295,14 @@ class TerminalUiTest {
     {
         createTablesWithAStop();
 
-        final Session session = type("4\nyes\n0\n");
+        final Session session = type("repopulate\nyes\nq\n");
 
         assertFalse(session.finished());
-        assertTrue(session.output().contains("The data folder has no db folder"), session.output());
-        assertFalse(session.output().contains("Deleting all data"), session.output());
-        assertFalse(session.output().contains("All data was deleted"), session.output());
+        assertTrue(
+            session.output().contains("Repopulate Failure: The data folder has no db folder"),
+            session.output()
+        );
+        assertFalse(session.output().contains("Delete Success"), session.output());
         assertEquals(1, rows("BusStop"));
     }
 
@@ -233,10 +313,11 @@ class TerminalUiTest {
         createTablesWithAStop();
         writeConflictingFiles();
 
-        final Session session = type("4\nyes\n0\n");
+        final Session session = type("repopulate\nyes\nq\n");
 
         assertTrue(session.finished());
-        assertTrue(session.output().contains("The earlier data is gone"), session.output());
+        assertTrue(session.output().contains("  The earlier data is gone"), session.output());
+        assertTrue(session.output().contains("Repopulate completed with failures"), session.output());
         assertFalse(session.output().contains("were kept"), session.output());
         assertEquals(0, rows("BusStop"));
     }
@@ -248,47 +329,20 @@ class TerminalUiTest {
         createTablesWithAStop();
         writeConflictingFiles();
 
-        final Session session = type("5\nyes\n0\n");
+        final Session session = type("a\nyes\nq\n");
 
         assertTrue(session.output().contains("were kept"), session.output());
         assertFalse(session.output().contains("deleted"), session.output());
         assertEquals(1, rows("BusStop"));
     }
 
-    // ---------- messages and input ----------
-
-    @Test
-    void anErrorIsJoinedIntoOneLineAndCutShort() {
-        final String message = Messages.oneLine(
-            "The database said:\n  something went wrong " + "x".repeat(200)
-        );
-
-        assertEquals(Messages.MAX_LENGTH - Messages.INDENT.length(), message.length());
-        assertTrue(
-            message.startsWith("The database said: something went wrong x") && message.endsWith("...")
-        );
-    }
-
-    @Test
-    void anErrorIsIndentedAndRedOnlyInATerminal() {
-        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        final PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
-
-        new Messages(out, true).error("That isn't a date.");
-        Messages.forOutput(out).error("Plain.");
-
-        assertEquals(
-            "\u001B[31m    That isn't a date.\u001B[0m" + System.lineSeparator()
-            + "    Plain." + System.lineSeparator(),
-            bytes.toString(StandardCharsets.UTF_8)
-        );
-    }
+    // ---------- input ----------
 
     @Test
     void theEndOfInputQuits()
         throws Exception
     {
-        final Session session = type("1\n1\n");
+        final Session session = type("r\n1\n");
 
         assertTrue(session.finished());
     }

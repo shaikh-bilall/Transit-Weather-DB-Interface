@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Picking a query from a menu, filling in its parameters and showing its result.
@@ -33,11 +34,13 @@ final class QueryScreen {
 
     // The most values listed when a typed value isn't in the data.
     private static final int CHOICES_SHOWN = 6;
+    private static final String OPERATION = "Query";
 
     private final Application app;
     private final Prompter prompter;
     private final PrintStream out;
-    private final Messages messages;
+    private final Report report;
+    private final Terminal terminal;
 
     /**
      * Starts the screen over an application.
@@ -45,25 +48,26 @@ final class QueryScreen {
      * @param app      the application
      * @param prompter what reads the user's answers
      * @param out      the output
-     * @param messages the output errors are written to
+     * @param report   where the outcome of each query is reported
      */
     QueryScreen(
         final Application app,
         final Prompter prompter,
         final PrintStream out,
-        final Messages messages
+        final Report report
     ) {
         checkQueryScreen(
             app,
             prompter,
             out,
-            messages
+            report
         );
 
         this.app = app;
         this.prompter = prompter;
         this.out = out;
-        this.messages = messages;
+        this.report = report;
+        this.terminal = report.terminal();
     }
 
     /**
@@ -92,24 +96,23 @@ final class QueryScreen {
         int choice;
         do {
             out.println();
-            out.println(heading);
+            out.println(" " + terminal.paint(heading, Terminal.BOLD));
             for (int i = 0; i < entries.size(); i++) {
                 out.printf("  %2d. %s%n", i + 1, entries.get(i).title());
             }
-            out.println("   0. Back");
-            choice = prompter.choose(entries.size());
-            if (choice != 0) {
+            choice = prompter.pick(entries.size());
+            if (choice != Prompter.BACK) {
                 openAndRun(entries.get(choice - 1));
             }
-        } while (choice != 0);
+        } while (choice != Prompter.BACK);
     }
 
-    // Checks that the application, prompter and outputs are given.
+    // Checks that the application, prompter, output and report are given.
     private static void checkQueryScreen(
         final Application app,
         final Prompter prompter,
         final PrintStream out,
-        final Messages messages
+        final Report report
     ) {
         Preconditions.checkNotNull(
             app,
@@ -124,8 +127,8 @@ final class QueryScreen {
             "QueryScreen: out must not be null"
         );
         Preconditions.checkNotNull(
-            messages,
-            "QueryScreen: messages must not be null"
+            report,
+            "QueryScreen: report must not be null"
         );
     }
 
@@ -140,17 +143,20 @@ final class QueryScreen {
         try {
             query = app.open(entry);
         } catch (SQLException e) {
-            messages.error("The database couldn't look up this query's defaults: " + e.getMessage());
+            report.failure(
+                OPERATION,
+                "The database couldn't look up this query's defaults: " + e.getMessage()
+            );
         } catch (IOException e) {
-            messages.error("This query's definition couldn't be read: " + e.getMessage());
+            report.failure(OPERATION, "This query's definition couldn't be read: " + e.getMessage());
         }
 
         if (query != null) {
             out.println();
-            out.println(query.title());
-            out.println(query.description());
+            out.println(" " + terminal.paint(query.title(), Terminal.BOLD));
+            out.println(" " + terminal.paint(query.description(), Terminal.DIM));
             if (!query.parameters().isEmpty()) {
-                out.println("Press Enter to keep the value in brackets.");
+                out.println(" Press Enter to keep the value in brackets.");
             }
             for (int i = 0; i < query.parameters().size(); i++) {
                 query = enter(query, i);
@@ -190,7 +196,7 @@ final class QueryScreen {
                     StartDateAfterDataException |
                     EndDateBeforeDataException e
                 ) {
-                    messages.error(problem(e, query, parameter, input));
+                    report.mistake(invalid(parameter), problem(e, query, parameter, input));
                 }
             }
         } while (entered == null);
@@ -224,6 +230,14 @@ final class QueryScreen {
             case ValueNotInDataException _ -> "\"" + input + "\" isn't in the data. " + choices(parameter);
             default -> "The database couldn't check that value: " + refusal.getMessage();
         };
+    }
+
+    // Names what was typed wrongly, after the parameter it was typed for.
+    private static String invalid(
+        final ParameterSpec parameter
+    ) {
+        final String label = parameter.label();
+        return "Invalid " + label.substring(0, 1).toLowerCase(Locale.ROOT) + label.substring(1);
     }
 
     // Suggests what to enter for a text value that isn't in the data.
@@ -280,25 +294,46 @@ final class QueryScreen {
         return otherDate;
     }
 
-    // Runs a query and shows its result and how long it took.
+    // Runs a query and shows its result, how many rows it has and how long it took.
     private void run(
         final PreparedQuery query
     ) {
-        out.println("Running query...");
-        out.flush();
+        report.progress("Running query...");
         final Stopwatch stopwatch = Stopwatch.start();
 
         QueryResult result = null;
         try {
             result = app.run(query);
         } catch (SQLException e) {
-            messages.error("The database couldn't run the query: " + e.getMessage());
+            report.failure(OPERATION, "The database couldn't run the query: " + e.getMessage());
         }
 
         if (result != null) {
-            out.println();
-            new ResultTable(out).print(result);
-            out.printf("(%.1f s)%n", stopwatch.elapsedSeconds());
+            report.clearProgress();
+            new ResultTable(out, terminal).print(result);
+            report.success(OPERATION, summary(result, stopwatch.elapsedSeconds()));
         }
+    }
+
+    // Says how many rows a result has, whether more match, and how long it took.
+    private static String summary(
+        final QueryResult result,
+        final double seconds
+    ) {
+        final int rows = result.rows().size();
+        final String summary;
+        if (rows == 0) {
+            summary = String.format("no rows match (%.1f s).", seconds);
+        } else if (result.moreRows()) {
+            summary = String.format(
+                "showing the first %d rows (%.1f s); more rows match,"
+                + " so change the parameters to narrow the result.",
+                rows,
+                seconds
+            );
+        } else {
+            summary = String.format("%d row%s (%.1f s).", rows, (rows == 1) ? "" : "s", seconds);
+        }
+        return summary;
     }
 }
